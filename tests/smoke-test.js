@@ -1,0 +1,130 @@
+import http from 'http';
+import jwt from 'jsonwebtoken';
+import app from '../src/app.js';
+import { generateToken } from '../src/services/auth.service.js';
+import { config } from '../src/config/env.js';
+
+const runTests = async () => {
+  const server = http.createServer(app);
+
+  await new Promise((resolve) => server.listen(0, resolve));
+  const port = server.address().port;
+  const baseUrl = `http://localhost:${port}`;
+  console.log(`[Test Runner] Test server listening on ${baseUrl}`);
+
+  let passed = 0;
+  let failed = 0;
+
+  const assert = (condition, message) => {
+    if (condition) {
+      console.log(`  PASS: ${message}`);
+      passed++;
+    } else {
+      console.error(`  FAIL: ${message}`);
+      failed++;
+    }
+  };
+
+  try {
+    // Test 1: Health check endpoint
+    console.log('\n--- Test 1: Health Check GET /api/v1/health ---');
+    const healthRes = await fetch(`${baseUrl}/api/v1/health`);
+    const healthData = await healthRes.json();
+    assert(healthRes.status === 200, 'Status is 200');
+    assert(healthData.success === true, 'Response success is true');
+    assert(healthData.data.service === 'atom-backend', 'Service name is atom-backend');
+
+    // Test 2: Validation rejection on empty signup payload
+    console.log('\n--- Test 2: Validation on Empty Signup POST /api/v1/auth/signup ---');
+    const signupInvalidRes = await fetch(`${baseUrl}/api/v1/auth/signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    const signupInvalidData = await signupInvalidRes.json();
+    assert(signupInvalidRes.status === 400, 'Status is 400 Bad Request');
+    assert(signupInvalidData.success === false, 'success flag is false');
+    assert(Array.isArray(signupInvalidData.errors), 'Errors is an array of validation issues');
+    assert(signupInvalidData.errors.length >= 5, 'Contains validation errors for required fields');
+
+    // Test 3: Validation rejection on invalid coordinates & email
+    console.log('\n--- Test 3: Validation on Invalid Coordinates & Email ---');
+    const badCoordRes = await fetch(`${baseUrl}/api/v1/auth/signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ownerName: 'John Doe',
+        shopName: 'John Superstore',
+        email: 'invalid-email-format',
+        phoneNumber: '12345',
+        address: {
+          verbalAddress: '123 Main St',
+          latitude: 150, // invalid latitude > 90
+          longitude: 50,
+        },
+        password: '123', // < 6 chars
+      }),
+    });
+    const badCoordData = await badCoordRes.json();
+    assert(badCoordRes.status === 400, 'Status is 400 Bad Request');
+    const fieldsWithErrors = badCoordData.errors.map((e) => e.field);
+    assert(fieldsWithErrors.includes('email'), 'Caught invalid email');
+    assert(fieldsWithErrors.includes('address.latitude'), 'Caught invalid latitude (>90)');
+    assert(fieldsWithErrors.includes('password'), 'Caught short password (<6)');
+
+    // Test 4: 404 Route handling
+    console.log('\n--- Test 4: 404 Not Found Handler ---');
+    const notFoundRes = await fetch(`${baseUrl}/api/v1/unknown-endpoint`);
+    const notFoundData = await notFoundRes.json();
+    assert(notFoundRes.status === 404, 'Status is 404');
+    assert(notFoundData.success === false, 'success is false');
+
+    // Test 5: Protected route rejection without token
+    console.log('\n--- Test 5: Protected Route GET /api/v1/auth/me without token ---');
+    const meRes = await fetch(`${baseUrl}/api/v1/auth/me`);
+    const meData = await meRes.json();
+    assert(meRes.status === 401, 'Status is 401 Unauthorized');
+    assert(meData.success === false, 'success is false');
+
+    // Test 6: Never-expiring JWT token generation & payload verification
+    console.log('\n--- Test 6: Never-Expiring JWT Token Verification ---');
+    const mockUser = {
+      id: 99,
+      email: 'test@merchant.com',
+      shopName: 'Test Shop',
+      ownerName: 'Test Owner',
+    };
+    const session = generateToken(mockUser);
+    assert(session.expiresIn === 'never', 'session.expiresIn reported as "never"');
+    const decoded = jwt.verify(session.token, config.jwt.secret);
+    assert(decoded.id === 99, 'Decoded user ID is 99');
+    assert(decoded.exp === undefined, 'Decoded JWT has NO "exp" claim (never expires)');
+    assert(decoded.iat !== undefined, 'Decoded JWT contains valid "iat" timestamp');
+
+    // Test 7: Dynamic Environment Switch to Expiring Token (e.g. '7d' or '1d')
+    console.log('\n--- Test 7: Dynamic Env Switch to Expiring Mode ---');
+    config.jwt.expiresIn = '7d';
+    const expiringSession = generateToken(mockUser);
+    assert(expiringSession.expiresIn === '7d', 'expiresIn dynamically switches to "7d"');
+    const decodedExpiring = jwt.verify(expiringSession.token, config.jwt.secret);
+    assert(decodedExpiring.exp !== undefined, 'Decoded JWT HAS "exp" claim when set to "7d"');
+    assert(decodedExpiring.exp > decodedExpiring.iat, 'exp timestamp is in the future');
+    
+    // Switch back to never
+    config.jwt.expiresIn = 'never';
+    const backToNeverSession = generateToken(mockUser);
+    assert(backToNeverSession.expiresIn === 'never', 'Successfully toggled back to "never"');
+
+    console.log(`\n[Test Summary] ${passed} passed, ${failed} failed.`);
+    if (failed > 0) {
+      process.exit(1);
+    }
+  } catch (err) {
+    console.error('[Test Error]:', err);
+    process.exit(1);
+  } finally {
+    server.close();
+  }
+};
+
+runTests();

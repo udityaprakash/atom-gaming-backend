@@ -1,0 +1,402 @@
+# Atom Backend API
+
+A production-ready, scalable Express.js authentication service connected to **Neon Serverless PostgreSQL**, architected for deployment on **Vercel** serverless functions.
+
+---
+
+## 🌟 Key Features
+
+- **Neon Serverless PostgreSQL Integration**: Connection pooling with SSL support (`sslmode=require`).
+- **Vercel Serverless Ready**: Native `api/index.js` entrypoint and `vercel.json` rewrites.
+- **Robust Authentication**:
+  - **Signup**: Owner name, shop name, email, address (verbal + latitude + longitude), phone number, and bcrypt-hashed password.
+  - **Signed JWT Tokens**: Sent automatically upon successful signup and login.
+  - **Forgot Password**: Generates secure 6-digit numeric OTP and sends it via email (Nodemailer) with local console fallback.
+  - **Reset Password**: Validates unexpired, unused OTP and updates the password securely.
+  - **Protected Profile Route**: Demonstrates JWT Bearer verification middleware.
+- **Enterprise Best Practices**:
+  - Layered architecture (`controllers`, `services`, `routes`, `middlewares`, `validators`, `utils`).
+  - Strict input validation powered by **Zod**.
+  - Consistent structured JSON responses (`ApiResponse`) and centralized error handling (`ApiError`).
+  - Security hardening with **Helmet** and **CORS**.
+  - Automated smoke test suite.
+
+---
+
+## 📁 Project Structure
+
+```text
+atom-backend/
+├── api/
+│   └── index.js                   # Vercel serverless function entry point
+├── src/
+│   ├── config/
+│   │   ├── db.js                  # Neon PostgreSQL connection pool
+│   │   └── env.js                 # Environment variable configurations
+│   ├── controllers/
+│   │   └── auth.controller.js     # Request & response controllers
+│   ├── db/
+│   │   ├── init.js                # Database migration runner
+│   │   └── schema.sql             # PostgreSQL schema definition
+│   ├── middlewares/
+│   │   ├── auth.middleware.js     # JWT Bearer verification middleware
+│   │   ├── error.middleware.js    # Global error handling & 404 handler
+│   │   └── validate.middleware.js # Zod validation middleware
+│   ├── routes/
+│   │   ├── auth.routes.js         # Authentication route definitions
+│   │   └── index.js               # Root API router & health check
+│   ├── services/
+│   │   ├── auth.service.js        # Core business logic & database queries
+│   │   └── mail.service.js        # Nodemailer OTP email service
+│   ├── utils/
+│   │   ├── apiError.js            # Standard operational error class
+│   │   ├── apiResponse.js         # Standard success response formatter
+│   │   ├── asyncHandler.js        # Async route handler wrapper
+│   │   └── otp.js                 # Cryptographically secure OTP generator
+│   ├── app.js                     # Express app configuration & middlewares
+│   └── server.js                  # Local development server entry point
+├── tests/
+│   └── smoke-test.js              # Automated API test suite
+├── .env.example                   # Template environment variables
+├── package.json                   # NPM configuration and dependencies
+├── vercel.json                    # Vercel deployment configuration
+└── README.md                      # Documentation
+```
+
+---
+
+## 🚀 Getting Started
+
+### 1. Prerequisites
+- **Node.js** >= 18.x
+- A free **Neon PostgreSQL** database account at [neon.tech](https://neon.tech)
+
+### 2. Install Dependencies
+```bash
+npm install
+```
+
+### 3. Configure Environment Variables
+Copy `.env.example` to `.env`:
+```bash
+cp .env.example .env
+```
+
+Update your `.env` file with your credentials:
+```env
+PORT=5000
+NODE_ENV=development
+
+# Paste your Neon connection string (ensure sslmode=require)
+DATABASE_URL=postgresql://[user]:[password]@[neon_hostname]/[dbname]?sslmode=require
+
+# JWT Configuration:
+# - Set to 'never' (or 'false') for permanent tokens that never expire
+# - Set to any duration like '1d', '7d', '30d', '24h' to dynamically re-enable expiration
+JWT_SECRET=super_secret_jwt_key_at_least_32_characters_long
+JWT_EXPIRES_IN=never
+
+# OTP Configuration
+OTP_EXPIRY_MINUTES=10
+
+# Optional SMTP Settings (If empty, OTPs will print to your console for testing)
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=
+SMTP_PASS=
+FROM_EMAIL="Atom App" <no-reply@atomapp.com>
+```
+
+### 4. Run Neon Database Migrations
+Create the `users` and `password_resets` tables in Neon:
+```bash
+npm run db:migrate
+```
+
+### 5. Start the Server Locally
+```bash
+# Development mode with hot-reloading
+npm run dev
+
+# Or production mode
+npm start
+```
+The server will start at `http://localhost:5000`.
+
+---
+
+## 🧪 Running Tests
+
+Execute the automated test suite:
+```bash
+npm test
+```
+
+---
+
+## ☁️ Deploying to Vercel
+
+### Option 1: Using the Vercel CLI
+1. Install Vercel CLI globally (if not installed):
+   ```bash
+   npm install -g vercel
+   ```
+2. Deploy to preview:
+   ```bash
+   vercel
+   ```
+3. Deploy to production:
+   ```bash
+   vercel --prod
+   ```
+
+### Option 2: Using GitHub & Vercel Dashboard
+1. Push your repository to GitHub.
+2. In the [Vercel Dashboard](https://vercel.com/dashboard), click **Add New** -> **Project** and import your repo.
+3. In **Settings -> Environment Variables**, add:
+   - `DATABASE_URL` (Your Neon DB connection string)
+   - `JWT_SECRET`
+   - `JWT_EXPIRES_IN`
+   - `OTP_EXPIRY_MINUTES`
+   - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `FROM_EMAIL` (if using live email)
+4. Click **Deploy**. Vercel will automatically route all requests to `api/index.js`.
+
+---
+
+## 📡 REST API Reference
+
+### Response Format Standard
+
+#### Success Response
+```json
+{
+  "success": true,
+  "statusCode": 200,
+  "message": "Operation successful",
+  "data": { ... }
+}
+```
+
+#### Error Response
+```json
+{
+  "success": false,
+  "statusCode": 400,
+  "message": "Validation failed",
+  "errors": [
+    {
+      "field": "email",
+      "message": "Invalid email address format"
+    }
+  ]
+}
+```
+
+---
+
+### 1. Merchant Signup
+Registers a new merchant/shop owner and issues a signed JWT token immediately.
+
+- **Method**: `POST`
+- **URL**: `/api/v1/auth/signup`
+- **Request Body**:
+```json
+{
+  "ownerName": "Alice Walker",
+  "shopName": "Walker Organic Groceries",
+  "email": "alice@walkergroceries.com",
+  "phoneNumber": "+1-555-0199",
+  "address": {
+    "verbalAddress": "Suite 400, 120 Market Street, San Francisco, CA",
+    "latitude": 37.7937,
+    "longitude": -122.3965
+  },
+  "password": "SecurePassword123"
+}
+```
+- **Response `201 Created`**:
+```json
+{
+  "success": true,
+  "statusCode": 201,
+  "message": "Merchant account created successfully and signed JWT token issued.",
+  "data": {
+    "user": {
+      "id": 1,
+      "ownerName": "Alice Walker",
+      "shopName": "Walker Organic Groceries",
+      "email": "alice@walkergroceries.com",
+      "phoneNumber": "+1-555-0199",
+      "address": {
+        "verbalAddress": "Suite 400, 120 Market Street, San Francisco, CA",
+        "latitude": 37.7937,
+        "longitude": -122.3965
+      },
+      "isActive": true,
+      "createdAt": "2026-11-29T13:20:00.000Z",
+      "updatedAt": "2026-11-29T13:20:00.000Z"
+    },
+    "auth": {
+      "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+      "expiresIn": "never",
+      "tokenType": "Bearer"
+    }
+  }
+}
+```
+
+---
+
+### 2. Merchant Login
+Authenticates an existing merchant with email and password.
+
+- **Method**: `POST`
+- **URL**: `/api/v1/auth/login`
+- **Request Body**:
+```json
+{
+  "email": "alice@walkergroceries.com",
+  "password": "SecurePassword123"
+}
+```
+- **Response `200 OK`**:
+```json
+{
+  "success": true,
+  "statusCode": 200,
+  "message": "Login successful. Authenticated session token issued.",
+  "data": {
+    "user": {
+      "id": 1,
+      "ownerName": "Alice Walker",
+      "shopName": "Walker Organic Groceries",
+      "email": "alice@walkergroceries.com",
+      "phoneNumber": "+1-555-0199",
+      "address": {
+        "verbalAddress": "Suite 400, 120 Market Street, San Francisco, CA",
+        "latitude": 37.7937,
+        "longitude": -122.3965
+      },
+      "isActive": true,
+      "createdAt": "2026-11-29T13:20:00.000Z",
+      "updatedAt": "2026-11-29T13:20:00.000Z"
+    },
+    "auth": {
+      "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+      "expiresIn": "never",
+      "tokenType": "Bearer"
+    }
+  }
+}
+```
+
+---
+
+### 3. Forgot Password (Request OTP)
+Sends a secure 6-digit OTP to the registered email address.
+
+- **Method**: `POST`
+- **URL**: `/api/v1/auth/forgot-password`
+- **Request Body**:
+```json
+{
+  "email": "alice@walkergroceries.com"
+}
+```
+- **Response `200 OK`**:
+```json
+{
+  "success": true,
+  "statusCode": 200,
+  "message": "Password reset OTP has been sent successfully to alice@walkergroceries.com.",
+  "data": {
+    "email": "alice@walkergroceries.com",
+    "expiresInMinutes": 10
+  }
+}
+```
+
+---
+
+### 4. Reset Password (Verify OTP & Change Password)
+Validates the OTP and updates the account password.
+
+- **Method**: `POST`
+- **URL**: `/api/v1/auth/reset-password`
+- **Request Body**:
+```json
+{
+  "email": "alice@walkergroceries.com",
+  "otp": "492817",
+  "newPassword": "NewStrongPassword456"
+}
+```
+- **Response `200 OK`**:
+```json
+{
+  "success": true,
+  "statusCode": 200,
+  "message": "Password has been reset successfully. You can now login with your new password.",
+  "data": {
+    "email": "alice@walkergroceries.com"
+  }
+}
+```
+
+---
+
+### 5. Get Merchant Profile (Protected)
+Retrieves the logged-in merchant's profile. Requires JWT Bearer token in the `Authorization` header.
+
+- **Method**: `GET`
+- **URL**: `/api/v1/auth/me`
+- **Headers**:
+  ```text
+  Authorization: Bearer <your_jwt_token>
+  ```
+- **Response `200 OK`**:
+```json
+{
+  "success": true,
+  "statusCode": 200,
+  "message": "Current merchant profile retrieved successfully.",
+  "data": {
+    "user": {
+      "id": 1,
+      "ownerName": "Alice Walker",
+      "shopName": "Walker Organic Groceries",
+      "email": "alice@walkergroceries.com",
+      "phoneNumber": "+1-555-0199",
+      "address": {
+        "verbalAddress": "Suite 400, 120 Market Street, San Francisco, CA",
+        "latitude": 37.7937,
+        "longitude": -122.3965
+      },
+      "isActive": true,
+      "createdAt": "2026-11-29T13:20:00.000Z",
+      "updatedAt": "2026-11-29T13:20:00.000Z"
+    }
+  }
+}
+```
+
+---
+
+### 6. Health Check
+- **Method**: `GET`
+- **URL**: `/api/v1/health`
+- **Response `200 OK`**:
+```json
+{
+  "success": true,
+  "statusCode": 200,
+  "message": "Service is operating normally.",
+  "data": {
+    "status": "healthy",
+    "timestamp": "2026-11-29T13:25:00.000Z",
+    "uptime": 45.2,
+    "service": "atom-backend"
+  }
+}
+```
