@@ -3,13 +3,18 @@ import helmet from 'helmet';
 import cors from 'cors';
 import { config } from './config/env.js';
 import apiRoutes from './routes/index.js';
+import swaggerRouter from './docs/swagger.js';
 import { errorHandler, notFoundHandler } from './middlewares/error.middleware.js';
 import { ApiResponse } from './utils/apiResponse.js';
 
 const app = express();
 
-// Security middleware
-app.use(helmet());
+// Security middleware - CSP disabled to permit Swagger UI CDN scripts & stylesheets
+app.use(
+  helmet({
+    contentSecurityPolicy: false,
+  })
+);
 
 // CORS configuration
 app.use(
@@ -23,6 +28,10 @@ app.use(
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
+// Swagger Interactive API Documentation
+app.use('/api/docs', swaggerRouter);
+app.use('/docs', swaggerRouter);
+
 // Root welcome route
 app.get('/', (req, res) => {
   return ApiResponse.success(
@@ -31,7 +40,11 @@ app.get('/', (req, res) => {
       name: 'Atom Backend API',
       version: '1.0.0',
       database: 'Neon PostgreSQL',
-      docs: {
+      documentation: {
+        swaggerUi: '/api/docs',
+        openApiJson: '/api/docs/spec.json',
+      },
+      endpoints: {
         health: 'GET /api/v1/health',
         signup: 'POST /api/v1/auth/signup',
         login: 'POST /api/v1/auth/login',

@@ -9,8 +9,8 @@ const runTests = async () => {
 
   await new Promise((resolve) => server.listen(0, resolve));
   const port = server.address().port;
-  const baseUrl = `http://localhost:${port}`;
-  console.log(`[Test Runner] Test server listening on ${baseUrl}`);
+  const baseUrl = process.env.TEST_BASE_URL || `http://localhost:${port}`;
+  console.log(`[Test Runner] Testing target: ${baseUrl}`);
 
   let passed = 0;
   let failed = 0;
@@ -114,6 +114,23 @@ const runTests = async () => {
     config.jwt.expiresIn = 'never';
     const backToNeverSession = generateToken(mockUser);
     assert(backToNeverSession.expiresIn === 'never', 'Successfully toggled back to "never"');
+
+    // Test 8: Swagger API Documentation Endpoints
+    console.log('\n--- Test 8: Swagger Documentation Endpoints ---');
+    const swaggerSpecRes = await fetch(`${baseUrl}/api/docs/spec.json`);
+    const swaggerSpecData = await swaggerSpecRes.json();
+    assert(swaggerSpecRes.status === 200, 'GET /api/docs/spec.json returns 200');
+    assert(swaggerSpecData.openapi === '3.0.0', 'OpenAPI version is 3.0.0');
+    assert(swaggerSpecData.paths['/api/v1/auth/signup'] !== undefined, 'Swagger spec includes signup path');
+    assert(swaggerSpecData.paths['/api/v1/auth/login'] !== undefined, 'Swagger spec includes login path');
+    assert(swaggerSpecData.paths['/api/v1/auth/forgot-password'] !== undefined, 'Swagger spec includes forgot-password path');
+    assert(swaggerSpecData.paths['/api/v1/auth/reset-password'] !== undefined, 'Swagger spec includes reset-password path');
+    assert(swaggerSpecData.paths['/api/v1/auth/me'] !== undefined, 'Swagger spec includes /me path');
+
+    const swaggerUiRes = await fetch(`${baseUrl}/api/docs/`);
+    assert(swaggerUiRes.status === 200, 'GET /api/docs/ returns 200 Swagger UI HTML');
+    const swaggerHtml = await swaggerUiRes.text();
+    assert(swaggerHtml.includes('swagger-ui'), 'Swagger UI HTML contains swagger-ui container');
 
     console.log(`\n[Test Summary] ${passed} passed, ${failed} failed.`);
     if (failed > 0) {

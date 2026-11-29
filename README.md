@@ -14,6 +14,7 @@ A production-ready, scalable Express.js authentication service connected to **Ne
   - **Forgot Password**: Generates secure 6-digit numeric OTP and sends it via email (Nodemailer) with local console fallback.
   - **Reset Password**: Validates unexpired, unused OTP and updates the password securely.
   - **Protected Profile Route**: Demonstrates JWT Bearer verification middleware.
+- **Interactive Swagger Documentation**: Full OpenAPI 3.0 specification served via Swagger UI at `/api/docs` and `/docs` (CDN-enabled for Vercel serverless compatibility).
 - **Enterprise Best Practices**:
   - Layered architecture (`controllers`, `services`, `routes`, `middlewares`, `validators`, `utils`).
   - Strict input validation powered by **Zod**.
@@ -38,6 +39,8 @@ atom-backend/
 │   ├── db/
 │   │   ├── init.js                # Database migration runner
 │   │   └── schema.sql             # PostgreSQL schema definition
+│   ├── docs/
+│   │   └── swagger.js             # OpenAPI 3.0 specs & Swagger UI router
 │   ├── middlewares/
 │   │   ├── auth.middleware.js     # JWT Bearer verification middleware
 │   │   ├── error.middleware.js    # Global error handling & 404 handler
@@ -161,6 +164,16 @@ npm test
    - `OTP_EXPIRY_MINUTES`
    - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `FROM_EMAIL` (if using live email)
 4. Click **Deploy**. Vercel will automatically route all requests to `api/index.js`.
+
+---
+
+## 📖 Interactive Swagger Documentation
+
+The application exposes an interactive OpenAPI 3.0 Swagger UI:
+- **Swagger UI**: [`/api/docs`](http://localhost:5000/api/docs) or [`/docs`](http://localhost:5000/docs)
+- **Raw OpenAPI JSON Spec**: [`/api/docs/spec.json`](http://localhost:5000/api/docs/spec.json)
+
+> **Note for Vercel Serverless**: Swagger UI assets are loaded via high-speed CDNs to ensure 100% reliability in serverless environments where local `node_modules` static assets are not bundled.
 
 ---
 
