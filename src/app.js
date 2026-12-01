@@ -47,6 +47,8 @@ app.get('/', (req, res) => {
       endpoints: {
         health: 'GET /api/v1/health',
         signup: 'POST /api/v1/auth/signup',
+        verifyOtp: 'POST /api/v1/auth/verify-otp',
+        resendOtp: 'POST /api/v1/auth/resend-otp',
         login: 'POST /api/v1/auth/login',
         forgotPassword: 'POST /api/v1/auth/forgot-password',
         resetPassword: 'POST /api/v1/auth/reset-password',

@@ -13,15 +13,18 @@ A scalable Express.js authentication microservice connected to **Neon Serverless
 ### Key Architectural Mechanisms
 1. **Neon Serverless PostgreSQL**: 
    - Utilizes PgBouncer connection pooling with SSL encryption (\`sslmode=require\`).
-   - Tables include \`users\` (merchant shop owners) and \`password_resets\` (OTP verification tracking).
-2. **Dynamic JWT Token Expiration**:
+   - Tables include \`users\` (with \`verified\` status flag) and \`otp_verifications\` (purpose-scoped OTP tracking).
+2. **Email OTP Verification Flow (Signup)**:
+   - \`POST /api/v1/auth/signup\` registers the merchant with \`verified: false\` and emails a 6-digit OTP (no JWT token is issued yet).
+   - \`POST /api/v1/auth/verify-otp\` verifies the OTP, sets \`verified: true\`, and issues the signed **JWT Bearer token**.
+   - \`POST /api/v1/auth/resend-otp\` dispatches a fresh verification OTP if needed.
+3. **Dynamic JWT Token Expiration**:
    - By default, tokens do not expire when \`JWT_EXPIRES_IN=never\` (no \`exp\` claim is injected).
    - Setting \`JWT_EXPIRES_IN=1d\`, \`7d\`, or \`30d\` in \`.env\` immediately and dynamically enforces token expiration without code changes.
-3. **OTP Password Recovery Mechanism**:
-   - Cryptographically random 6-digit numeric OTP.
-   - OTP hash is securely stored with an expiration timestamp (\`OTP_EXPIRY_MINUTES\`).
-   - Verified OTPs are immediately invalidated (\`used = TRUE\`) to prevent replay attacks.
-4. **Standard Envelope Pattern**:
+4. **Forgot & Reset Password OTP Flow**:
+   - \`POST /api/v1/auth/forgot-password\` marks \`verified = false\`, emails a 6-digit OTP, and returns the OTP expiration timer (\`expiresInMinutes\`, \`expiresInSeconds\`, \`expiresAt\`).
+   - \`POST /api/v1/auth/reset-password\` verifies the OTP, updates the hashed password, restores \`verified = true\`, invalidates the OTP, and instructs the user to log in again.
+5. **Standard Envelope Pattern**:
    - All responses follow the unified \`ApiResponse\` format: \`{ success, statusCode, message, data, errors? }\`.
 `,
     contact: {
@@ -42,7 +45,7 @@ A scalable Express.js authentication microservice connected to **Neon Serverless
   tags: [
     {
       name: 'Authentication',
-      description: 'Merchant signup, login, password recovery via OTP, and authenticated profile',
+      description: 'Merchant signup, OTP email verification, login, password recovery via OTP, and authenticated profile',
     },
     {
       name: 'System',
@@ -95,9 +98,18 @@ A scalable Express.js authentication microservice connected to **Neon Serverless
           email: { type: 'string', format: 'email', example: 'alice@walkergroceries.com' },
           phoneNumber: { type: 'string', example: '+1-555-0199' },
           address: { $ref: '#/components/schemas/Address' },
+          verified: { type: 'boolean', example: true, description: 'Whether the user has verified their email via OTP' },
           isActive: { type: 'boolean', example: true },
-          createdAt: { type: 'string', format: 'date-time', example: '2026-11-29T13:20:00.000Z' },
-          updatedAt: { type: 'string', format: 'date-time', example: '2026-11-29T13:20:00.000Z' },
+          createdAt: { type: 'string', format: 'date-time', example: '2026-12-01T06:18:00.000Z' },
+          updatedAt: { type: 'string', format: 'date-time', example: '2026-12-01T06:18:00.000Z' },
+        },
+      },
+      OtpTimer: {
+        type: 'object',
+        properties: {
+          expiresInMinutes: { type: 'integer', example: 10 },
+          expiresInSeconds: { type: 'integer', example: 600 },
+          expiresAt: { type: 'string', format: 'date-time', example: '2026-12-01T06:28:00.000Z' },
         },
       },
       AuthSession: {
@@ -161,6 +173,35 @@ A scalable Express.js authentication microservice connected to **Neon Serverless
           },
         },
       },
+      VerifyOtpRequest: {
+        type: 'object',
+        required: ['email', 'otp'],
+        properties: {
+          email: {
+            type: 'string',
+            format: 'email',
+            example: 'alice@walkergroceries.com',
+          },
+          otp: {
+            type: 'string',
+            minLength: 6,
+            maxLength: 6,
+            example: '492817',
+            description: '6-digit numerical OTP received via email upon signup',
+          },
+        },
+      },
+      ResendOtpRequest: {
+        type: 'object',
+        required: ['email'],
+        properties: {
+          email: {
+            type: 'string',
+            format: 'email',
+            example: 'alice@walkergroceries.com',
+          },
+        },
+      },
       LoginRequest: {
         type: 'object',
         required: ['email', 'password'],
@@ -185,7 +226,7 @@ A scalable Express.js authentication microservice connected to **Neon Serverless
             type: 'string',
             format: 'email',
             example: 'alice@walkergroceries.com',
-            description: 'Registered merchant email to receive 6-digit OTP',
+            description: 'Registered merchant email to receive 6-digit password reset OTP',
           },
         },
       },
@@ -247,9 +288,10 @@ A scalable Express.js authentication microservice connected to **Neon Serverless
     '/api/v1/auth/signup': {
       post: {
         tags: ['Authentication'],
-        summary: 'Register a new merchant & store',
+        summary: 'Register a new merchant & send email verification OTP',
         description: `
-Registers a new shop owner in the Neon PostgreSQL database, verifies uniqueness of email, securely hashes the password with bcrypt (12 rounds), and issues a signed JWT token immediately upon success.
+Registers a new shop owner in Neon PostgreSQL with \`verified: false\`, securely hashes the password with bcrypt (12 rounds), and emails a 6-digit verification OTP.
+A signed JWT token is **not** issued here; call \`POST /api/v1/auth/verify-otp\` with the OTP to verify the account and obtain the Bearer token.
         `,
         requestBody: {
           required: true,
@@ -261,7 +303,7 @@ Registers a new shop owner in the Neon PostgreSQL database, verifies uniqueness 
         },
         responses: {
           201: {
-            description: 'Account created successfully and signed JWT token issued',
+            description: 'Account created and verification OTP sent to email',
             content: {
               'application/json': {
                 schema: {
@@ -274,7 +316,7 @@ Registers a new shop owner in the Neon PostgreSQL database, verifies uniqueness 
                           type: 'object',
                           properties: {
                             user: { $ref: '#/components/schemas/User' },
-                            auth: { $ref: '#/components/schemas/AuthSession' },
+                            otpTimer: { $ref: '#/components/schemas/OtpTimer' },
                           },
                         },
                       },
@@ -303,22 +345,24 @@ Registers a new shop owner in the Neon PostgreSQL database, verifies uniqueness 
         },
       },
     },
-    '/api/v1/auth/login': {
+    '/api/v1/auth/verify-otp': {
       post: {
         tags: ['Authentication'],
-        summary: 'Merchant authentication',
-        description: 'Validates merchant credentials against Neon DB and returns user details along with a signed JWT token.',
+        summary: 'Verify signup OTP and issue Bearer JWT token',
+        description: `
+Validates the 6-digit email verification OTP sent during signup. Upon success, marks the user's \`verified\` column as \`true\` in Neon DB, invalidates the OTP, and returns the signed **Bearer JWT token**.
+        `,
         requestBody: {
           required: true,
           content: {
             'application/json': {
-              schema: { $ref: '#/components/schemas/LoginRequest' },
+              schema: { $ref: '#/components/schemas/VerifyOtpRequest' },
             },
           },
         },
         responses: {
           200: {
-            description: 'Login successful. Authenticated session token issued.',
+            description: 'Email verified successfully and signed JWT Bearer token issued',
             content: {
               'application/json': {
                 schema: {
@@ -340,8 +384,16 @@ Registers a new shop owner in the Neon PostgreSQL database, verifies uniqueness 
               },
             },
           },
-          401: {
-            description: 'Unauthorized - invalid email or password',
+          400: {
+            description: 'Invalid/expired OTP or email already verified',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/StandardErrorResponse' },
+              },
+            },
+          },
+          404: {
+            description: 'No account found associated with this email',
             content: {
               'application/json': {
                 schema: { $ref: '#/components/schemas/StandardErrorResponse' },
@@ -351,24 +403,22 @@ Registers a new shop owner in the Neon PostgreSQL database, verifies uniqueness 
         },
       },
     },
-    '/api/v1/auth/forgot-password': {
+    '/api/v1/auth/resend-otp': {
       post: {
         tags: ['Authentication'],
-        summary: 'Request password reset OTP via email',
-        description: `
-Generates a cryptographically strong 6-digit numeric OTP, stores the bcrypt hash in the \`password_resets\` table with a configurable expiration window (\`OTP_EXPIRY_MINUTES\`), and emails it to the user.
-        `,
+        summary: 'Resend email verification OTP',
+        description: 'Generates and emails a fresh 6-digit verification OTP for an unverified merchant account.',
         requestBody: {
           required: true,
           content: {
             'application/json': {
-              schema: { $ref: '#/components/schemas/ForgotPasswordRequest' },
+              schema: { $ref: '#/components/schemas/ResendOtpRequest' },
             },
           },
         },
         responses: {
           200: {
-            description: 'OTP generated and dispatched successfully',
+            description: 'Verification OTP resent with expiration timer',
             content: {
               'application/json': {
                 schema: {
@@ -381,6 +431,126 @@ Generates a cryptographically strong 6-digit numeric OTP, stores the bcrypt hash
                           properties: {
                             email: { type: 'string', example: 'alice@walkergroceries.com' },
                             expiresInMinutes: { type: 'integer', example: 10 },
+                            expiresInSeconds: { type: 'integer', example: 600 },
+                            expiresAt: { type: 'string', format: 'date-time' },
+                          },
+                        },
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          },
+          400: {
+            description: 'Account is already verified',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/StandardErrorResponse' },
+              },
+            },
+          },
+          404: {
+            description: 'Account not found',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/StandardErrorResponse' },
+              },
+            },
+          },
+        },
+      },
+    },
+    '/api/v1/auth/login': {
+      post: {
+        tags: ['Authentication'],
+        summary: 'Merchant authentication',
+        description: 'Validates merchant credentials against Neon DB. If `verified` is `true`, returns `user` along with a signed `auth` JWT token. If `verified` is `false`, sends a verification OTP to the email and returns `user` + `otpTimer` with no `auth` data so you can verify via `/api/v1/auth/verify-otp`.',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/LoginRequest' },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: 'Credentials valid. Returns `user` + `auth` when verified, or `user` + `otpTimer` (with OTP emailed) when unverified.',
+            content: {
+              'application/json': {
+                schema: {
+                  allOf: [
+                    { $ref: '#/components/schemas/StandardSuccessResponse' },
+                    {
+                      properties: {
+                        data: {
+                          type: 'object',
+                          properties: {
+                            user: { $ref: '#/components/schemas/User' },
+                            auth: { $ref: '#/components/schemas/AuthSession' },
+                            otpTimer: { $ref: '#/components/schemas/OtpTimer' },
+                          },
+                        },
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          },
+          401: {
+            description: 'Unauthorized - invalid email or password',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/StandardErrorResponse' },
+              },
+            },
+          },
+          403: {
+            description: 'Forbidden - account has been deactivated',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/StandardErrorResponse' },
+              },
+            },
+          },
+        },
+      },
+    },
+    '/api/v1/auth/forgot-password': {
+      post: {
+        tags: ['Authentication'],
+        summary: 'Request password reset OTP & mark account unverified',
+        description: `
+Marks the user's \`verified\` status as \`false\` in Neon DB, generates a cryptographically strong 6-digit numeric OTP, stores its bcrypt hash with an expiration timestamp (\`OTP_EXPIRY_MINUTES\`), emails the OTP, and returns the OTP expiration timer (\`expiresInMinutes\`, \`expiresInSeconds\`, \`expiresAt\`).
+        `,
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/ForgotPasswordRequest' },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: 'OTP sent, account marked unverified, and expiration timer returned',
+            content: {
+              'application/json': {
+                schema: {
+                  allOf: [
+                    { $ref: '#/components/schemas/StandardSuccessResponse' },
+                    {
+                      properties: {
+                        data: {
+                          type: 'object',
+                          properties: {
+                            email: { type: 'string', example: 'alice@walkergroceries.com' },
+                            verified: { type: 'boolean', example: false },
+                            expiresInMinutes: { type: 'integer', example: 10 },
+                            expiresInSeconds: { type: 'integer', example: 600 },
+                            expiresAt: { type: 'string', format: 'date-time', example: '2026-12-01T06:28:00.000Z' },
                           },
                         },
                       },
@@ -406,7 +576,7 @@ Generates a cryptographically strong 6-digit numeric OTP, stores the bcrypt hash
         tags: ['Authentication'],
         summary: 'Reset password using verified OTP',
         description: `
-Validates the submitted 6-digit OTP against active, unexpired records for the email. Upon verification, the merchant's password is reset to the new hashed password and the OTP is marked as used.
+Validates the submitted 6-digit OTP against active, unexpired records for the email. Upon verification, updates the password hash, restores \`verified = true\`, invalidates the OTP, and returns a success message prompting the user to try logging in again.
         `,
         requestBody: {
           required: true,
@@ -418,7 +588,7 @@ Validates the submitted 6-digit OTP against active, unexpired records for the em
         },
         responses: {
           200: {
-            description: 'Password reset successfully',
+            description: 'Password reset successfully. User prompted to try logging in again.',
             content: {
               'application/json': {
                 schema: {
@@ -426,6 +596,9 @@ Validates the submitted 6-digit OTP against active, unexpired records for the em
                     { $ref: '#/components/schemas/StandardSuccessResponse' },
                     {
                       properties: {
+                        message: {
+                          example: 'Password has been reset successfully. Please try logging in again with your new password.',
+                        },
                         data: {
                           type: 'object',
                           properties: {

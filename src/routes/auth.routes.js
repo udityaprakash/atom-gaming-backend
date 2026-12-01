@@ -4,6 +4,8 @@ import { validate } from '../middlewares/validate.middleware.js';
 import { verifyAuth } from '../middlewares/auth.middleware.js';
 import {
   signupSchema,
+  verifyOtpSchema,
+  resendOtpSchema,
   loginSchema,
   forgotPasswordSchema,
   resetPasswordSchema,
@@ -13,6 +15,8 @@ const router = Router();
 
 // Public Authentication Endpoints
 router.post('/signup', validate(signupSchema), authController.signup);
+router.post('/verify-otp', validate(verifyOtpSchema), authController.verifyOtp);
+router.post('/resend-otp', validate(resendOtpSchema), authController.resendOtp);
 router.post('/login', validate(loginSchema), authController.login);
 router.post('/forgot-password', validate(forgotPasswordSchema), authController.forgotPassword);
 router.post('/reset-password', validate(resetPasswordSchema), authController.resetPassword);

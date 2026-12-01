@@ -122,6 +122,8 @@ const runTests = async () => {
     assert(swaggerSpecRes.status === 200, 'GET /api/docs/spec.json returns 200');
     assert(swaggerSpecData.openapi === '3.0.0', 'OpenAPI version is 3.0.0');
     assert(swaggerSpecData.paths['/api/v1/auth/signup'] !== undefined, 'Swagger spec includes signup path');
+    assert(swaggerSpecData.paths['/api/v1/auth/verify-otp'] !== undefined, 'Swagger spec includes verify-otp path');
+    assert(swaggerSpecData.paths['/api/v1/auth/resend-otp'] !== undefined, 'Swagger spec includes resend-otp path');
     assert(swaggerSpecData.paths['/api/v1/auth/login'] !== undefined, 'Swagger spec includes login path');
     assert(swaggerSpecData.paths['/api/v1/auth/forgot-password'] !== undefined, 'Swagger spec includes forgot-password path');
     assert(swaggerSpecData.paths['/api/v1/auth/reset-password'] !== undefined, 'Swagger spec includes reset-password path');
@@ -131,6 +133,25 @@ const runTests = async () => {
     assert(swaggerUiRes.status === 200, 'GET /api/docs/ returns 200 Swagger UI HTML');
     const swaggerHtml = await swaggerUiRes.text();
     assert(swaggerHtml.includes('swagger-ui'), 'Swagger UI HTML contains swagger-ui container');
+
+    // Test 9: Validation on verify-otp and resend-otp
+    console.log('\n--- Test 9: Validation on /verify-otp and /resend-otp ---');
+    const verifyInvalidRes = await fetch(`${baseUrl}/api/v1/auth/verify-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'bad-email', otp: '12' }),
+    });
+    const verifyInvalidData = await verifyInvalidRes.json();
+    assert(verifyInvalidRes.status === 400, 'POST /verify-otp rejects invalid payload with 400');
+    assert(verifyInvalidData.errors.some((e) => e.field === 'email'), 'Caught invalid email in verify-otp');
+    assert(verifyInvalidData.errors.some((e) => e.field === 'otp'), 'Caught invalid OTP length in verify-otp');
+
+    const resendInvalidRes = await fetch(`${baseUrl}/api/v1/auth/resend-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'not-an-email' }),
+    });
+    assert(resendInvalidRes.status === 400, 'POST /resend-otp rejects invalid email with 400');
 
     console.log(`\n[Test Summary] ${passed} passed, ${failed} failed.`);
     if (failed > 0) {

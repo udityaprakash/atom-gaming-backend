@@ -3,7 +3,7 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import * as authService from '../services/auth.service.js';
 
 /**
- * @desc   Register a new shop owner / merchant
+ * @desc   Register a new shop owner / merchant and send email verification OTP
  * @route  POST /api/v1/auth/signup
  * @access Public
  */
@@ -13,7 +13,38 @@ export const signup = asyncHandler(async (req, res) => {
   return ApiResponse.created(
     res,
     result,
-    'Merchant account created successfully and signed JWT token issued.'
+    'Merchant account registered successfully. An OTP has been sent to your email for verification.'
+  );
+});
+
+/**
+ * @desc   Verify signup email OTP, mark account as verified, and issue signed JWT Bearer token
+ * @route  POST /api/v1/auth/verify-otp
+ * @access Public
+ */
+export const verifyOtp = asyncHandler(async (req, res) => {
+  const result = await authService.verifySignupOtp(req.body);
+
+  return ApiResponse.success(
+    res,
+    result,
+    'Email verified successfully and signed JWT Bearer token issued.'
+  );
+});
+
+/**
+ * @desc   Resend email verification OTP for unverified accounts
+ * @route  POST /api/v1/auth/resend-otp
+ * @access Public
+ */
+export const resendOtp = asyncHandler(async (req, res) => {
+  const { email } = req.body;
+  const result = await authService.resendVerificationOtp(email);
+
+  return ApiResponse.success(
+    res,
+    result,
+    `Verification OTP has been resent successfully to ${email}.`
   );
 });
 
@@ -25,15 +56,15 @@ export const signup = asyncHandler(async (req, res) => {
 export const login = asyncHandler(async (req, res) => {
   const result = await authService.loginMerchant(req.body);
 
-  return ApiResponse.success(
-    res,
-    result,
-    'Login successful. Authenticated session token issued.'
-  );
+  const message = result.auth
+    ? 'Login successful. Authenticated session token issued.'
+    : 'Account is not verified. A verification OTP has been sent to your email. Please verify via OTP to receive an authentication token.';
+
+  return ApiResponse.success(res, result, message);
 });
 
 /**
- * @desc   Send OTP to email for password reset
+ * @desc   Mark user unverified and send OTP to email for password reset with expiry timer
  * @route  POST /api/v1/auth/forgot-password
  * @access Public
  */
@@ -44,12 +75,12 @@ export const forgotPassword = asyncHandler(async (req, res) => {
   return ApiResponse.success(
     res,
     result,
-    `Password reset OTP has been sent successfully to ${email}.`
+    `Password reset OTP has been sent successfully to ${email}. Account verification reset until password change is completed.`
   );
 });
 
 /**
- * @desc   Reset password using verified OTP
+ * @desc   Reset password using verified OTP and prompt user to login again
  * @route  POST /api/v1/auth/reset-password
  * @access Public
  */
@@ -59,7 +90,7 @@ export const resetPassword = asyncHandler(async (req, res) => {
   return ApiResponse.success(
     res,
     result,
-    'Password has been reset successfully. You can now login with your new password.'
+    'Password has been reset successfully. Please try logging in again with your new password.'
   );
 });
 

@@ -9,10 +9,10 @@ A production-ready, scalable Express.js authentication service connected to **Ne
 - **Neon Serverless PostgreSQL Integration**: Connection pooling with SSL support (`sslmode=require`).
 - **Vercel Serverless Ready**: Native `api/index.js` entrypoint and `vercel.json` rewrites.
 - **Robust Authentication**:
-  - **Signup**: Owner name, shop name, email, address (verbal + latitude + longitude), phone number, and bcrypt-hashed password.
-  - **Signed JWT Tokens**: Sent automatically upon successful signup and login.
-  - **Forgot Password**: Generates secure 6-digit numeric OTP and sends it via email (Nodemailer) with local console fallback.
-  - **Reset Password**: Validates unexpired, unused OTP and updates the password securely.
+  - **Signup + Email OTP Verification**: Registers merchant (`verified: false`) and dispatches a 6-digit OTP; signed JWT Bearer token is issued upon OTP verification (`POST /api/v1/auth/verify-otp`) when `verified` becomes `true`.
+  - **Login**: Authenticates credentials; issues a signed JWT Bearer token if `verified = true`, or sends a verification OTP to email and returns `user` + `otpTimer` (without `auth`) if `verified = false`.
+  - **Forgot Password**: Marks `verified = false`, sends a 6-digit OTP via email, and returns an expiration timer (`expiresInMinutes`, `expiresInSeconds`, `expiresAt`).
+  - **Reset Password**: Verifies OTP, updates the password, restores `verified = true`, and prompts the user to log in again.
   - **Protected Profile Route**: Demonstrates JWT Bearer verification middleware.
 - **Interactive Swagger Documentation**: Full OpenAPI 3.0 specification served via Swagger UI at `/api/docs` and `/docs` (CDN-enabled for Vercel serverless compatibility).
 - **Enterprise Best Practices**:
@@ -112,7 +112,7 @@ FROM_EMAIL="Atom App" <no-reply@atomapp.com>
 ```
 
 ### 4. Run Neon Database Migrations
-Create the `users` and `password_resets` tables in Neon:
+Create the `users` and `otp_verifications` tables in Neon:
 ```bash
 npm run db:migrate
 ```
@@ -209,7 +209,7 @@ The application exposes an interactive OpenAPI 3.0 Swagger UI:
 ---
 
 ### 1. Merchant Signup
-Registers a new merchant/shop owner and issues a signed JWT token immediately.
+Registers a new merchant/shop owner with `verified: false` and sends a 6-digit verification OTP to the email.
 
 - **Method**: `POST`
 - **URL**: `/api/v1/auth/signup`
@@ -233,7 +233,7 @@ Registers a new merchant/shop owner and issues a signed JWT token immediately.
 {
   "success": true,
   "statusCode": 201,
-  "message": "Merchant account created successfully and signed JWT token issued.",
+  "message": "Merchant account registered successfully. An OTP has been sent to your email for verification.",
   "data": {
     "user": {
       "id": 1,
@@ -246,9 +246,56 @@ Registers a new merchant/shop owner and issues a signed JWT token immediately.
         "latitude": 37.7937,
         "longitude": -122.3965
       },
+      "verified": false,
       "isActive": true,
-      "createdAt": "2026-11-29T13:20:00.000Z",
-      "updatedAt": "2026-11-29T13:20:00.000Z"
+      "createdAt": "2026-12-01T06:18:00.000Z",
+      "updatedAt": "2026-12-01T06:18:00.000Z"
+    },
+    "otpTimer": {
+      "expiresInMinutes": 10,
+      "expiresInSeconds": 600,
+      "expiresAt": "2026-12-01T06:28:00.000Z"
+    }
+  }
+}
+```
+
+---
+
+### 2. Verify Email OTP (Issues Bearer Token)
+Verifies the signup OTP, marks `verified: true` in the `users` table, and issues a signed JWT Bearer token.
+
+- **Method**: `POST`
+- **URL**: `/api/v1/auth/verify-otp`
+- **Request Body**:
+```json
+{
+  "email": "alice@walkergroceries.com",
+  "otp": "492817"
+}
+```
+- **Response `200 OK`**:
+```json
+{
+  "success": true,
+  "statusCode": 200,
+  "message": "Email verified successfully and signed JWT Bearer token issued.",
+  "data": {
+    "user": {
+      "id": 1,
+      "ownerName": "Alice Walker",
+      "shopName": "Walker Organic Groceries",
+      "email": "alice@walkergroceries.com",
+      "phoneNumber": "+1-555-0199",
+      "address": {
+        "verbalAddress": "Suite 400, 120 Market Street, San Francisco, CA",
+        "latitude": 37.7937,
+        "longitude": -122.3965
+      },
+      "verified": true,
+      "isActive": true,
+      "createdAt": "2026-12-01T06:18:00.000Z",
+      "updatedAt": "2026-12-01T06:19:00.000Z"
     },
     "auth": {
       "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
@@ -261,8 +308,22 @@ Registers a new merchant/shop owner and issues a signed JWT token immediately.
 
 ---
 
-### 2. Merchant Login
-Authenticates an existing merchant with email and password.
+### 3. Resend Verification OTP
+Resends a fresh email verification OTP for unverified accounts.
+
+- **Method**: `POST`
+- **URL**: `/api/v1/auth/resend-otp`
+- **Request Body**:
+```json
+{
+  "email": "alice@walkergroceries.com"
+}
+```
+
+---
+
+### 4. Merchant Login
+Authenticates a merchant with email and password. If `verified` is `true`, returns both `user` and `auth` token; if `verified` is `false`, sends a verification OTP to the user's email and returns `user` + `otpTimer` with no `auth` data (so the user can verify via `/api/v1/auth/verify-otp`).
 
 - **Method**: `POST`
 - **URL**: `/api/v1/auth/login`
@@ -273,7 +334,7 @@ Authenticates an existing merchant with email and password.
   "password": "SecurePassword123"
 }
 ```
-- **Response `200 OK`**:
+- **Response `200 OK` (When `verified: true`)**:
 ```json
 {
   "success": true,
@@ -291,9 +352,10 @@ Authenticates an existing merchant with email and password.
         "latitude": 37.7937,
         "longitude": -122.3965
       },
+      "verified": true,
       "isActive": true,
-      "createdAt": "2026-11-29T13:20:00.000Z",
-      "updatedAt": "2026-11-29T13:20:00.000Z"
+      "createdAt": "2026-12-01T06:18:00.000Z",
+      "updatedAt": "2026-12-01T06:19:00.000Z"
     },
     "auth": {
       "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
@@ -303,11 +365,42 @@ Authenticates an existing merchant with email and password.
   }
 }
 ```
+- **Response `200 OK` (When `verified: false`)**:
+```json
+{
+  "success": true,
+  "statusCode": 200,
+  "message": "Account is not verified. A verification OTP has been sent to your email. Please verify via OTP to receive an authentication token.",
+  "data": {
+    "user": {
+      "id": 1,
+      "ownerName": "Alice Walker",
+      "shopName": "Walker Organic Groceries",
+      "email": "alice@walkergroceries.com",
+      "phoneNumber": "+1-555-0199",
+      "address": {
+        "verbalAddress": "Suite 400, 120 Market Street, San Francisco, CA",
+        "latitude": 37.7937,
+        "longitude": -122.3965
+      },
+      "verified": false,
+      "isActive": true,
+      "createdAt": "2026-12-01T06:18:00.000Z",
+      "updatedAt": "2026-12-01T06:18:00.000Z"
+    },
+    "otpTimer": {
+      "expiresInMinutes": 10,
+      "expiresInSeconds": 600,
+      "expiresAt": "2026-12-01T06:28:00.000Z"
+    }
+  }
+}
+```
 
 ---
 
-### 3. Forgot Password (Request OTP)
-Sends a secure 6-digit OTP to the registered email address.
+### 5. Forgot Password (Request OTP & Mark Unverified)
+Marks `verified: false` in the `users` table, sends a secure 6-digit OTP to the registered email address, and returns the OTP expiration timer.
 
 - **Method**: `POST`
 - **URL**: `/api/v1/auth/forgot-password`
@@ -322,18 +415,21 @@ Sends a secure 6-digit OTP to the registered email address.
 {
   "success": true,
   "statusCode": 200,
-  "message": "Password reset OTP has been sent successfully to alice@walkergroceries.com.",
+  "message": "Password reset OTP has been sent successfully to alice@walkergroceries.com. Account verification reset until password change is completed.",
   "data": {
     "email": "alice@walkergroceries.com",
-    "expiresInMinutes": 10
+    "verified": false,
+    "expiresInMinutes": 10,
+    "expiresInSeconds": 600,
+    "expiresAt": "2026-12-01T06:28:00.000Z"
   }
 }
 ```
 
 ---
 
-### 4. Reset Password (Verify OTP & Change Password)
-Validates the OTP and updates the account password.
+### 6. Reset Password (Verify OTP & Change Password)
+Validates the OTP, updates the account password, restores `verified: true`, and prompts the user to try logging in again.
 
 - **Method**: `POST`
 - **URL**: `/api/v1/auth/reset-password`
@@ -350,7 +446,7 @@ Validates the OTP and updates the account password.
 {
   "success": true,
   "statusCode": 200,
-  "message": "Password has been reset successfully. You can now login with your new password.",
+  "message": "Password has been reset successfully. Please try logging in again with your new password.",
   "data": {
     "email": "alice@walkergroceries.com"
   }

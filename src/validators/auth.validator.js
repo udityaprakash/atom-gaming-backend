@@ -1,5 +1,16 @@
 import { z } from 'zod';
 
+const emailField = z
+  .string({ required_error: 'Email is required' })
+  .trim()
+  .email('Invalid email address format')
+  .toLowerCase();
+
+const otpField = z
+  .string({ required_error: 'OTP is required' })
+  .trim()
+  .length(6, 'OTP must be exactly 6 digits');
+
 export const addressSchema = z.object({
   verbalAddress: z
     .string({ required_error: 'Verbal address is required' })
@@ -25,11 +36,7 @@ export const signupSchema = z.object({
     .trim()
     .min(2, 'Shop name must be at least 2 characters')
     .max(150, 'Shop name must be under 150 characters'),
-  email: z
-    .string({ required_error: 'Email is required' })
-    .trim()
-    .email('Invalid email address format')
-    .toLowerCase(),
+  email: emailField,
   phoneNumber: z
     .string({ required_error: 'Phone number is required' })
     .trim()
@@ -41,35 +48,29 @@ export const signupSchema = z.object({
     .max(100, 'Password must be under 100 characters'),
 });
 
+export const verifyOtpSchema = z.object({
+  email: emailField,
+  otp: otpField,
+});
+
+export const resendOtpSchema = z.object({
+  email: emailField,
+});
+
 export const loginSchema = z.object({
-  email: z
-    .string({ required_error: 'Email is required' })
-    .trim()
-    .email('Invalid email address')
-    .toLowerCase(),
+  email: emailField,
   password: z
     .string({ required_error: 'Password is required' })
     .min(1, 'Password cannot be empty'),
 });
 
 export const forgotPasswordSchema = z.object({
-  email: z
-    .string({ required_error: 'Email is required' })
-    .trim()
-    .email('Invalid email address')
-    .toLowerCase(),
+  email: emailField,
 });
 
 export const resetPasswordSchema = z.object({
-  email: z
-    .string({ required_error: 'Email is required' })
-    .trim()
-    .email('Invalid email address')
-    .toLowerCase(),
-  otp: z
-    .string({ required_error: 'OTP is required' })
-    .trim()
-    .length(6, 'OTP must be exactly 6 digits'),
+  email: emailField,
+  otp: otpField,
   newPassword: z
     .string({ required_error: 'New password is required' })
     .min(6, 'New password must be at least 6 characters long')
