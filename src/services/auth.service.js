@@ -177,7 +177,6 @@ export const signupMerchant = async (signupData) => {
 
   return {
     user: formatUser(newUser),
-    deviceInfo,
     otpTimer,
   };
 };
@@ -275,7 +274,6 @@ export const loginMerchant = async (loginData) => {
     const otpTimer = await issueOtp(user.email, OTP_PURPOSE.EMAIL_VERIFICATION);
     return {
       user: formattedUser,
-      deviceInfo,
       otpTimer,
     };
   }
@@ -284,7 +282,6 @@ export const loginMerchant = async (loginData) => {
 
   return {
     user: formattedUser,
-    deviceInfo,
     auth: authSession,
   };
 };

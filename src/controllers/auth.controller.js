@@ -115,11 +115,10 @@ export const getMe = asyncHandler(async (req, res) => {
  * @access Private
  */
 export const logout = asyncHandler(async (req, res) => {
-  const deviceInfo = await authService.logoutDevice(req.user.id, req.body.device_id);
+  await authService.logoutDevice(req.user.id, req.body.device_id);
 
   return ApiResponse.success(
     res,
-    { deviceInfo },
     'Logged out from device successfully.'
   );
 });
