@@ -11,6 +11,11 @@ const otpField = z
   .trim()
   .length(6, 'OTP must be exactly 6 digits');
 
+const deviceIdField = z
+  .string({ required_error: 'device_id is required' })
+  .trim()
+  .uuid('device_id must be a valid UUID');
+
 export const addressSchema = z.object({
   verbalAddress: z
     .string({ required_error: 'Verbal address is required' })
@@ -46,6 +51,7 @@ export const signupSchema = z.object({
     .string({ required_error: 'Password is required' })
     .min(6, 'Password must be at least 6 characters long')
     .max(100, 'Password must be under 100 characters'),
+  device_id: deviceIdField,
 });
 
 export const verifyOtpSchema = z.object({
@@ -62,6 +68,7 @@ export const loginSchema = z.object({
   password: z
     .string({ required_error: 'Password is required' })
     .min(1, 'Password cannot be empty'),
+  device_id: deviceIdField,
 });
 
 export const forgotPasswordSchema = z.object({
@@ -75,4 +82,8 @@ export const resetPasswordSchema = z.object({
     .string({ required_error: 'New password is required' })
     .min(6, 'New password must be at least 6 characters long')
     .max(100, 'New password must be under 100 characters'),
+});
+
+export const logoutSchema = z.object({
+  device_id: deviceIdField,
 });

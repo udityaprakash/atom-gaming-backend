@@ -225,7 +225,8 @@ Registers a new merchant/shop owner with `verified: false` and sends a 6-digit v
     "latitude": 37.7937,
     "longitude": -122.3965
   },
-  "password": "SecurePassword123"
+  "password": "SecurePassword123",
+  "device_id": "550e8400-e29b-41d4-a716-446655440000"
 }
 ```
 - **Response `201 Created`**:
@@ -331,7 +332,8 @@ Authenticates a merchant with email and password. If `verified` is `true`, retur
 ```json
 {
   "email": "alice@walkergroceries.com",
-  "password": "SecurePassword123"
+  "password": "SecurePassword123",
+  "device_id": "550e8400-e29b-41d4-a716-446655440000"
 }
 ```
 - **Response `200 OK` (When `verified: true`)**:
@@ -392,6 +394,40 @@ Authenticates a merchant with email and password. If `verified` is `true`, retur
       "expiresInMinutes": 10,
       "expiresInSeconds": 600,
       "expiresAt": "2026-12-01T06:28:00.000Z"
+    }
+  }
+}
+```
+
+---
+
+### 4b. Device Logout (Protected)
+Removes the provided `device_id` from the user's `device_info` array to free up an allowed device slot.
+
+- **Method**: `POST`
+- **URL**: `/api/v1/auth/logout`
+- **Headers**:
+  ```text
+  Authorization: Bearer <your_jwt_token>
+  ```
+- **Request Body**:
+```json
+{
+  "device_id": "550e8400-e29b-41d4-a716-446655440000"
+}
+```
+- **Response `200 OK`**:
+```json
+{
+  "success": true,
+  "statusCode": 200,
+  "message": "Logged out from device successfully.",
+  "data": {
+    "deviceInfo": {
+      "id": 1,
+      "userId": 1,
+      "devices": [],
+      "allowedDevices": 1
     }
   }
 }

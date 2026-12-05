@@ -108,3 +108,18 @@ export const getMe = asyncHandler(async (req, res) => {
     'Current merchant profile retrieved successfully.'
   );
 });
+
+/**
+ * @desc   Logout from a specific device by removing device_id from device_info
+ * @route  POST /api/v1/auth/logout
+ * @access Private
+ */
+export const logout = asyncHandler(async (req, res) => {
+  const deviceInfo = await authService.logoutDevice(req.user.id, req.body.device_id);
+
+  return ApiResponse.success(
+    res,
+    { deviceInfo },
+    'Logged out from device successfully.'
+  );
+});

@@ -125,6 +125,7 @@ const runTests = async () => {
     assert(swaggerSpecData.paths['/api/v1/auth/verify-otp'] !== undefined, 'Swagger spec includes verify-otp path');
     assert(swaggerSpecData.paths['/api/v1/auth/resend-otp'] !== undefined, 'Swagger spec includes resend-otp path');
     assert(swaggerSpecData.paths['/api/v1/auth/login'] !== undefined, 'Swagger spec includes login path');
+    assert(swaggerSpecData.paths['/api/v1/auth/logout'] !== undefined, 'Swagger spec includes logout path');
     assert(swaggerSpecData.paths['/api/v1/auth/forgot-password'] !== undefined, 'Swagger spec includes forgot-password path');
     assert(swaggerSpecData.paths['/api/v1/auth/reset-password'] !== undefined, 'Swagger spec includes reset-password path');
     assert(swaggerSpecData.paths['/api/v1/auth/me'] !== undefined, 'Swagger spec includes /me path');
@@ -152,6 +153,33 @@ const runTests = async () => {
       body: JSON.stringify({ email: 'not-an-email' }),
     });
     assert(resendInvalidRes.status === 400, 'POST /resend-otp rejects invalid email with 400');
+
+    // Test 10: Validation on device_id UUID in signup and login
+    console.log('\n--- Test 10: Validation on device_id UUID ---');
+    const loginInvalidDeviceRes = await fetch(`${baseUrl}/api/v1/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'user@example.com',
+        password: 'Password123',
+        device_id: 'not-a-valid-uuid',
+      }),
+    });
+    const loginInvalidDeviceData = await loginInvalidDeviceRes.json();
+    assert(loginInvalidDeviceRes.status === 400, 'POST /login rejects invalid device_id UUID with 400');
+    assert(
+      loginInvalidDeviceData.errors.some((e) => e.field === 'device_id'),
+      'Caught invalid device_id UUID in login'
+    );
+
+    // Test 11: Protected logout route rejects unauthenticated requests
+    console.log('\n--- Test 11: Protected Route POST /api/v1/auth/logout without token ---');
+    const logoutUnauthRes = await fetch(`${baseUrl}/api/v1/auth/logout`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ device_id: '550e8400-e29b-41d4-a716-446655440000' }),
+    });
+    assert(logoutUnauthRes.status === 401, 'POST /logout without token returns 401 Unauthorized');
 
     console.log(`\n[Test Summary] ${passed} passed, ${failed} failed.`);
     if (failed > 0) {

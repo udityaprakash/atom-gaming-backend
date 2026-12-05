@@ -9,6 +9,7 @@ import {
   loginSchema,
   forgotPasswordSchema,
   resetPasswordSchema,
+  logoutSchema,
 } from '../validators/auth.validator.js';
 
 const router = Router();
@@ -23,5 +24,6 @@ router.post('/reset-password', validate(resetPasswordSchema), authController.res
 
 // Protected Merchant Endpoints
 router.get('/me', verifyAuth, authController.getMe);
+router.post('/logout', verifyAuth, validate(logoutSchema), authController.logout);
 
 export default router;

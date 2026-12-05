@@ -112,6 +112,35 @@ A scalable Express.js authentication microservice connected to **Neon Serverless
           expiresAt: { type: 'string', format: 'date-time', example: '2026-12-01T06:28:00.000Z' },
         },
       },
+      DeviceEntry: {
+        type: 'object',
+        properties: {
+          device_id: {
+            type: 'string',
+            format: 'uuid',
+            example: '550e8400-e29b-41d4-a716-446655440000',
+          },
+          logged_in_at: {
+            type: 'string',
+            format: 'date-time',
+            example: '2026-12-05T17:35:00.000Z',
+          },
+        },
+      },
+      DeviceInfo: {
+        type: 'object',
+        properties: {
+          id: { type: 'integer', example: 1 },
+          userId: { type: 'integer', example: 1 },
+          devices: {
+            type: 'array',
+            items: { $ref: '#/components/schemas/DeviceEntry' },
+          },
+          allowedDevices: { type: 'integer', example: 1 },
+          createdAt: { type: 'string', format: 'date-time', example: '2026-12-05T17:35:00.000Z' },
+          updatedAt: { type: 'string', format: 'date-time', example: '2026-12-05T17:35:00.000Z' },
+        },
+      },
       AuthSession: {
         type: 'object',
         properties: {
@@ -133,7 +162,7 @@ A scalable Express.js authentication microservice connected to **Neon Serverless
       },
       SignupRequest: {
         type: 'object',
-        required: ['ownerName', 'shopName', 'email', 'phoneNumber', 'address', 'password'],
+        required: ['ownerName', 'shopName', 'email', 'phoneNumber', 'address', 'password', 'device_id'],
         properties: {
           ownerName: {
             type: 'string',
@@ -171,6 +200,12 @@ A scalable Express.js authentication microservice connected to **Neon Serverless
             example: 'SecurePassword123',
             description: 'Plaintext password (hashed with bcrypt 12 salt rounds before storage)',
           },
+          device_id: {
+            type: 'string',
+            format: 'uuid',
+            example: '550e8400-e29b-41d4-a716-446655440000',
+            description: 'Client device UUID recorded in device_info with login timestamp',
+          },
         },
       },
       VerifyOtpRequest: {
@@ -204,7 +239,7 @@ A scalable Express.js authentication microservice connected to **Neon Serverless
       },
       LoginRequest: {
         type: 'object',
-        required: ['email', 'password'],
+        required: ['email', 'password', 'device_id'],
         properties: {
           email: {
             type: 'string',
@@ -215,6 +250,24 @@ A scalable Express.js authentication microservice connected to **Neon Serverless
             type: 'string',
             format: 'password',
             example: 'SecurePassword123',
+          },
+          device_id: {
+            type: 'string',
+            format: 'uuid',
+            example: '550e8400-e29b-41d4-a716-446655440000',
+            description: 'Client device UUID recorded in device_info with login timestamp',
+          },
+        },
+      },
+      LogoutRequest: {
+        type: 'object',
+        required: ['device_id'],
+        properties: {
+          device_id: {
+            type: 'string',
+            format: 'uuid',
+            example: '550e8400-e29b-41d4-a716-446655440000',
+            description: 'Device UUID to remove from active device_info entries',
           },
         },
       },
@@ -316,6 +369,7 @@ A signed JWT token is **not** issued here; call \`POST /api/v1/auth/verify-otp\`
                           type: 'object',
                           properties: {
                             user: { $ref: '#/components/schemas/User' },
+                            deviceInfo: { $ref: '#/components/schemas/DeviceInfo' },
                             otpTimer: { $ref: '#/components/schemas/OtpTimer' },
                           },
                         },
@@ -488,6 +542,7 @@ Validates the 6-digit email verification OTP sent during signup. Upon success, m
                           type: 'object',
                           properties: {
                             user: { $ref: '#/components/schemas/User' },
+                            deviceInfo: { $ref: '#/components/schemas/DeviceInfo' },
                             auth: { $ref: '#/components/schemas/AuthSession' },
                             otpTimer: { $ref: '#/components/schemas/OtpTimer' },
                           },
@@ -508,7 +563,63 @@ Validates the 6-digit email verification OTP sent during signup. Upon success, m
             },
           },
           403: {
-            description: 'Forbidden - account has been deactivated',
+            description: 'Forbidden - account deactivated or allowed device limit reached ("Please logout from your previous device to login into this device.")',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/StandardErrorResponse' },
+              },
+            },
+          },
+        },
+      },
+    },
+    '/api/v1/auth/logout': {
+      post: {
+        tags: ['Authentication'],
+        summary: 'Logout from a specific device',
+        description: 'Requires a valid JWT Bearer token and removes the specified `device_id` entry from the user\'s `device_info` array so another device can log in.',
+        security: [{ BearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/LogoutRequest' },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: 'Device removed from device_info successfully',
+            content: {
+              'application/json': {
+                schema: {
+                  allOf: [
+                    { $ref: '#/components/schemas/StandardSuccessResponse' },
+                    {
+                      properties: {
+                        data: {
+                          type: 'object',
+                          properties: {
+                            deviceInfo: { $ref: '#/components/schemas/DeviceInfo' },
+                          },
+                        },
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          },
+          401: {
+            description: 'Unauthorized - invalid, missing, or expired JWT token',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/StandardErrorResponse' },
+              },
+            },
+          },
+          404: {
+            description: 'Device or session not found in device_info',
             content: {
               'application/json': {
                 schema: { $ref: '#/components/schemas/StandardErrorResponse' },

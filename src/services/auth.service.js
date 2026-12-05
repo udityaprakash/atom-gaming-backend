@@ -5,6 +5,7 @@ import { config } from '../config/env.js';
 import { ApiError } from '../utils/apiError.js';
 import { generateOtp, getOtpExpiryDate } from '../utils/otp.js';
 import { sendOtpEmail } from './mail.service.js';
+import { upsertDeviceInfo, removeDeviceInfo } from './device.service.js';
 
 const SALT_ROUNDS = 12;
 
@@ -127,7 +128,7 @@ const verifyOtpRecord = async (email, otp, purpose) => {
  */
 export const signupMerchant = async (signupData) => {
   await ensureSchema();
-  const { ownerName, shopName, email, phoneNumber, address, password } = signupData;
+  const { ownerName, shopName, email, phoneNumber, address, password, device_id } = signupData;
 
   const existingUserRes = await query('SELECT id, verified FROM users WHERE email = $1', [email]);
   if (existingUserRes.rows.length > 0) {
@@ -171,10 +172,12 @@ export const signupMerchant = async (signupData) => {
   const result = await query(insertSql, values);
   const newUser = result.rows[0];
 
+  const deviceInfo = await upsertDeviceInfo(newUser.id, device_id);
   const otpTimer = await issueOtp(email, OTP_PURPOSE.EMAIL_VERIFICATION);
 
   return {
     user: formatUser(newUser),
+    deviceInfo,
     otpTimer,
   };
 };
@@ -246,7 +249,7 @@ export const resendVerificationOtp = async (email) => {
  */
 export const loginMerchant = async (loginData) => {
   await ensureSchema();
-  const { email, password } = loginData;
+  const { email, password, device_id } = loginData;
 
   const result = await query('SELECT * FROM users WHERE email = $1', [email]);
 
@@ -266,11 +269,13 @@ export const loginMerchant = async (loginData) => {
   }
 
   const formattedUser = formatUser(user);
+  const deviceInfo = await upsertDeviceInfo(user.id, device_id);
 
   if (!user.verified) {
     const otpTimer = await issueOtp(user.email, OTP_PURPOSE.EMAIL_VERIFICATION);
     return {
       user: formattedUser,
+      deviceInfo,
       otpTimer,
     };
   }
@@ -279,6 +284,7 @@ export const loginMerchant = async (loginData) => {
 
   return {
     user: formattedUser,
+    deviceInfo,
     auth: authSession,
   };
 };
@@ -345,4 +351,12 @@ export const getUserById = async (userId) => {
   }
 
   return formatUser(res.rows[0]);
+};
+
+/**
+ * Logout a user from a specific device by removing device_id from device_info
+ */
+export const logoutDevice = async (userId, deviceId) => {
+  await ensureSchema();
+  return removeDeviceInfo(userId, deviceId);
 };

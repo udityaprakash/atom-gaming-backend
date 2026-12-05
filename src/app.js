@@ -50,6 +50,7 @@ app.get('/', (req, res) => {
         verifyOtp: 'POST /api/v1/auth/verify-otp',
         resendOtp: 'POST /api/v1/auth/resend-otp',
         login: 'POST /api/v1/auth/login',
+        logout: 'POST /api/v1/auth/logout',
         forgotPassword: 'POST /api/v1/auth/forgot-password',
         resetPassword: 'POST /api/v1/auth/reset-password',
         profile: 'GET /api/v1/auth/me',
