@@ -764,19 +764,6 @@ Validates the submitted 6-digit OTP against active, unexpired records for the em
                             algorithm: { type: 'string', example: 'RS256' },
                             expiresIn: { type: 'string', example: '7d' },
                             tokenType: { type: 'string', example: 'Bearer' },
-                            accessInfo: {
-                              type: 'object',
-                              properties: {
-                                limits: {
-                                  type: 'object',
-                                  example: { maxRooms: 4, maxCustomers: 20, maxGames: 5 },
-                                },
-                                features: {
-                                  type: 'object',
-                                  example: { analytics: false, dailyCashClosing: false },
-                                },
-                              },
-                            },
                           },
                         },
                       },

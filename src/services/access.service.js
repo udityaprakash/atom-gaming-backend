@@ -91,10 +91,6 @@ export const generateAccessToken = (user, accessInfo) => {
     algorithm: 'RS256',
     expiresIn: config.accessJwt.expiresIn,
     tokenType: 'Bearer',
-    accessInfo: {
-      limits: payload.limits,
-      features: payload.features,
-    },
   };
 };
 

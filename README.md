@@ -547,29 +547,7 @@ Reads the user's `access_info` (limits & feature flags) from Neon DB and returns
     "token": "<rs256_signed_jwt>",
     "algorithm": "RS256",
     "expiresIn": "7d",
-    "tokenType": "Bearer",
-    "accessInfo": {
-      "limits": {
-        "maxRooms": 4,
-        "maxCustomers": 20,
-        "maxGames": 5
-      },
-      "features": {
-        "analytics": false,
-        "dailyCashClosing": false,
-        "reservations": false,
-        "gamesCatalog": false,
-        "customersDirectory": false,
-        "roomTransfer": false,
-        "sessionDiscount": false,
-        "unpaidLedger": false,
-        "receiptImageShare": false,
-        "businessProfile": false,
-        "dataExport": false,
-        "localBackupRestore": false,
-        "securityPin": false
-      }
-    }
+    "tokenType": "Bearer"
   }
 }
 ```
