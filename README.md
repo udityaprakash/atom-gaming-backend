@@ -528,6 +528,54 @@ Retrieves the logged-in merchant's profile. Requires JWT Bearer token in the `Au
 
 ---
 
+### 5b. Get Access Permissions & Limits Token (Protected, RS256)
+Reads the user's `access_info` (limits & feature flags) from Neon DB and returns an RS256 JWT signed with the backend's RSA private key (`ACCESS_JWT_PRIVATE_KEY`), which the frontend verifies locally using `ACCESS_JWT_PUBLIC_KEY`.
+
+- **Method**: `GET`
+- **URL**: `/api/v1/auth/access-info`
+- **Headers**:
+  ```text
+  Authorization: Bearer <your_jwt_token>
+  ```
+- **Response `200 OK`**:
+```json
+{
+  "success": true,
+  "statusCode": 200,
+  "message": "Access permissions token issued successfully.",
+  "data": {
+    "token": "<rs256_signed_jwt>",
+    "algorithm": "RS256",
+    "expiresIn": "7d",
+    "tokenType": "Bearer",
+    "accessInfo": {
+      "limits": {
+        "maxRooms": 4,
+        "maxCustomers": 20,
+        "maxGames": 5
+      },
+      "features": {
+        "analytics": false,
+        "dailyCashClosing": false,
+        "reservations": false,
+        "gamesCatalog": false,
+        "customersDirectory": false,
+        "roomTransfer": false,
+        "sessionDiscount": false,
+        "unpaidLedger": false,
+        "receiptImageShare": false,
+        "businessProfile": false,
+        "dataExport": false,
+        "localBackupRestore": false,
+        "securityPin": false
+      }
+    }
+  }
+}
+```
+
+---
+
 ### 6. Health Check
 - **Method**: `GET`
 - **URL**: `/api/v1/health`

@@ -741,6 +741,62 @@ Validates the submitted 6-digit OTP against active, unexpired records for the em
         },
       },
     },
+    '/api/v1/auth/access-info': {
+      get: {
+        tags: ['Authentication'],
+        summary: 'Get RS256-signed access permissions & limits JWT token',
+        description: 'Requires a valid session JWT in `Authorization: Bearer <token>`. Reads the user\'s `access_info` (limits & features) from Neon DB and returns an RS256 JWT signed with the backend\'s RSA private key so the frontend can verify it locally with the RSA public key.',
+        security: [{ BearerAuth: [] }],
+        responses: {
+          200: {
+            description: 'RS256-signed access permissions token issued successfully',
+            content: {
+              'application/json': {
+                schema: {
+                  allOf: [
+                    { $ref: '#/components/schemas/StandardSuccessResponse' },
+                    {
+                      properties: {
+                        data: {
+                          type: 'object',
+                          properties: {
+                            token: { type: 'string', description: 'RS256 JWT containing sub, email, iat, exp, limits, features' },
+                            algorithm: { type: 'string', example: 'RS256' },
+                            expiresIn: { type: 'string', example: '7d' },
+                            tokenType: { type: 'string', example: 'Bearer' },
+                            accessInfo: {
+                              type: 'object',
+                              properties: {
+                                limits: {
+                                  type: 'object',
+                                  example: { maxRooms: 4, maxCustomers: 20, maxGames: 5 },
+                                },
+                                features: {
+                                  type: 'object',
+                                  example: { analytics: false, dailyCashClosing: false },
+                                },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          },
+          401: {
+            description: 'Unauthorized - invalid, missing, or expired JWT token',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/StandardErrorResponse' },
+              },
+            },
+          },
+        },
+      },
+    },
     '/api/v1/health': {
       get: {
         tags: ['System'],

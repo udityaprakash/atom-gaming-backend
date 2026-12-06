@@ -129,6 +129,7 @@ const runTests = async () => {
     assert(swaggerSpecData.paths['/api/v1/auth/forgot-password'] !== undefined, 'Swagger spec includes forgot-password path');
     assert(swaggerSpecData.paths['/api/v1/auth/reset-password'] !== undefined, 'Swagger spec includes reset-password path');
     assert(swaggerSpecData.paths['/api/v1/auth/me'] !== undefined, 'Swagger spec includes /me path');
+    assert(swaggerSpecData.paths['/api/v1/auth/access-info'] !== undefined, 'Swagger spec includes /access-info path');
 
     const swaggerUiRes = await fetch(`${baseUrl}/api/docs/`);
     assert(swaggerUiRes.status === 200, 'GET /api/docs/ returns 200 Swagger UI HTML');
@@ -180,6 +181,11 @@ const runTests = async () => {
       body: JSON.stringify({ device_id: '550e8400-e29b-41d4-a716-446655440000' }),
     });
     assert(logoutUnauthRes.status === 401, 'POST /logout without token returns 401 Unauthorized');
+
+    // Test 12: Protected access-info route rejects unauthenticated requests
+    console.log('\n--- Test 12: Protected Route GET /api/v1/auth/access-info without token ---');
+    const accessUnauthRes = await fetch(`${baseUrl}/api/v1/auth/access-info`);
+    assert(accessUnauthRes.status === 401, 'GET /access-info without token returns 401 Unauthorized');
 
     console.log(`\n[Test Summary] ${passed} passed, ${failed} failed.`);
     if (failed > 0) {

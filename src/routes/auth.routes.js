@@ -24,6 +24,7 @@ router.post('/reset-password', validate(resetPasswordSchema), authController.res
 
 // Protected Merchant Endpoints
 router.get('/me', verifyAuth, authController.getMe);
+router.get('/access-info', verifyAuth, authController.getAccessInfo);
 router.post('/logout', verifyAuth, validate(logoutSchema), authController.logout);
 
 export default router;

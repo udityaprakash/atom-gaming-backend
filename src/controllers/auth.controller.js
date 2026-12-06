@@ -1,6 +1,7 @@
 import { ApiResponse } from '../utils/apiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import * as authService from '../services/auth.service.js';
+import * as accessService from '../services/access.service.js';
 
 /**
  * @desc   Register a new shop owner / merchant and send email verification OTP
@@ -120,5 +121,20 @@ export const logout = asyncHandler(async (req, res) => {
   return ApiResponse.success(
     res,
     'Logged out from device successfully.'
+  );
+});
+
+/**
+ * @desc   Get RS256-signed JWT containing user access permissions and limits
+ * @route  GET /api/v1/auth/access-info
+ * @access Private
+ */
+export const getAccessInfo = asyncHandler(async (req, res) => {
+  const result = await accessService.getSignedAccessPermissions(req.user.id);
+
+  return ApiResponse.success(
+    res,
+    result,
+    'Access permissions token issued successfully.'
   );
 });

@@ -6,6 +6,7 @@ import { ApiError } from '../utils/apiError.js';
 import { generateOtp, getOtpExpiryDate } from '../utils/otp.js';
 import { sendOtpEmail } from './mail.service.js';
 import { upsertDeviceInfo, removeDeviceInfo } from './device.service.js';
+import { createDefaultAccessInfo } from './access.service.js';
 
 const SALT_ROUNDS = 12;
 
@@ -172,7 +173,8 @@ export const signupMerchant = async (signupData) => {
   const result = await query(insertSql, values);
   const newUser = result.rows[0];
 
-  const deviceInfo = await upsertDeviceInfo(newUser.id, device_id);
+  await upsertDeviceInfo(newUser.id, device_id);
+  await createDefaultAccessInfo(newUser.id);
   const otpTimer = await issueOtp(email, OTP_PURPOSE.EMAIL_VERIFICATION);
 
   return {
