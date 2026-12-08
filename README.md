@@ -529,10 +529,10 @@ Retrieves the logged-in merchant's profile. Requires JWT Bearer token in the `Au
 ---
 
 ### 5b. Get Access Permissions & Limits Token (Protected, RS256)
-Reads the user's `access_info` (limits & feature flags) from Neon DB and returns an RS256 JWT signed with the backend's RSA private key (`ACCESS_JWT_PRIVATE_KEY`), which the frontend verifies locally using `ACCESS_JWT_PUBLIC_KEY`.
+Validates the `time` query parameter (epoch seconds, not older than 10 minutes), checks `users.is_active` and `users.validity` (default `now + 6 hours` in IST), and returns an RS256 JWT signed with `ACCESS_JWT_PRIVATE_KEY` containing `activity`, `limits`, and `features`.
 
 - **Method**: `GET`
-- **URL**: `/api/v1/auth/access-info`
+- **URL**: `/api/v1/auth/access-info?time=1796563500`
 - **Headers**:
   ```text
   Authorization: Bearer <your_jwt_token>
@@ -548,6 +548,30 @@ Reads the user's `access_info` (limits & feature flags) from Neon DB and returns
     "algorithm": "RS256",
     "expiresIn": "7d",
     "tokenType": "Bearer"
+  }
+}
+```
+
+---
+
+### 5c. Request Account Deletion (Protected)
+Marks `is_active = false` in the `users` table and sends a confirmation email to the user.
+
+- **Method**: `DELETE`
+- **URL**: `/api/v1/auth/account`
+- **Headers**:
+  ```text
+  Authorization: Bearer <your_jwt_token>
+  ```
+- **Response `200 OK`**:
+```json
+{
+  "success": true,
+  "statusCode": 200,
+  "message": "Account deletion request processed. Your account has been deactivated and a confirmation email has been sent.",
+  "data": {
+    "email": "alice@walkergroceries.com",
+    "isActive": false
   }
 }
 ```

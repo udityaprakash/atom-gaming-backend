@@ -130,6 +130,7 @@ const runTests = async () => {
     assert(swaggerSpecData.paths['/api/v1/auth/reset-password'] !== undefined, 'Swagger spec includes reset-password path');
     assert(swaggerSpecData.paths['/api/v1/auth/me'] !== undefined, 'Swagger spec includes /me path');
     assert(swaggerSpecData.paths['/api/v1/auth/access-info'] !== undefined, 'Swagger spec includes /access-info path');
+    assert(swaggerSpecData.paths['/api/v1/auth/account'] !== undefined, 'Swagger spec includes /account path');
 
     const swaggerUiRes = await fetch(`${baseUrl}/api/docs/`);
     assert(swaggerUiRes.status === 200, 'GET /api/docs/ returns 200 Swagger UI HTML');
@@ -182,10 +183,29 @@ const runTests = async () => {
     });
     assert(logoutUnauthRes.status === 401, 'POST /logout without token returns 401 Unauthorized');
 
-    // Test 12: Protected access-info route rejects unauthenticated requests
-    console.log('\n--- Test 12: Protected Route GET /api/v1/auth/access-info without token ---');
+    // Test 12: Protected access-info route rejects unauthenticated requests & validates ?time=
+    console.log('\n--- Test 12: Protected Route GET /api/v1/auth/access-info ---');
     const accessUnauthRes = await fetch(`${baseUrl}/api/v1/auth/access-info`);
     assert(accessUnauthRes.status === 401, 'GET /access-info without token returns 401 Unauthorized');
+
+    const mockToken = generateToken(mockUser).token;
+    const accessMissingTimeRes = await fetch(`${baseUrl}/api/v1/auth/access-info`, {
+      headers: { Authorization: `Bearer ${mockToken}` },
+    });
+    assert(accessMissingTimeRes.status === 400, 'GET /access-info without ?time= returns 400');
+
+    const staleEpoch = Math.floor(Date.now() / 1000) - 700; // > 10 minutes in past
+    const accessStaleTimeRes = await fetch(`${baseUrl}/api/v1/auth/access-info?time=${staleEpoch}`, {
+      headers: { Authorization: `Bearer ${mockToken}` },
+    });
+    assert(accessStaleTimeRes.status === 400, 'GET /access-info with ?time > 10 min old returns 400');
+
+    // Test 13: Protected DELETE /api/v1/auth/account without token
+    console.log('\n--- Test 13: Protected Route DELETE /api/v1/auth/account without token ---');
+    const deleteUnauthRes = await fetch(`${baseUrl}/api/v1/auth/account`, {
+      method: 'DELETE',
+    });
+    assert(deleteUnauthRes.status === 401, 'DELETE /account without token returns 401 Unauthorized');
 
     console.log(`\n[Test Summary] ${passed} passed, ${failed} failed.`);
     if (failed > 0) {

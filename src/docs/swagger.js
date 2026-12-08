@@ -741,12 +741,73 @@ Validates the submitted 6-digit OTP against active, unexpired records for the em
         },
       },
     },
+    '/api/v1/auth/account': {
+      delete: {
+        tags: ['Authentication'],
+        summary: 'Request account deletion',
+        description: 'Requires a valid JWT Bearer token in `Authorization: Bearer <token>`. Marks `is_active = false` in the `users` table and sends a confirmation email to the user.',
+        security: [{ BearerAuth: [] }],
+        responses: {
+          200: {
+            description: 'Account deactivated and deletion confirmation email sent',
+            content: {
+              'application/json': {
+                schema: {
+                  allOf: [
+                    { $ref: '#/components/schemas/StandardSuccessResponse' },
+                    {
+                      properties: {
+                        data: {
+                          type: 'object',
+                          properties: {
+                            email: { type: 'string', example: 'alice@walkergroceries.com' },
+                            isActive: { type: 'boolean', example: false },
+                          },
+                        },
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          },
+          400: {
+            description: 'Account is already deactivated',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/StandardErrorResponse' },
+              },
+            },
+          },
+          401: {
+            description: 'Unauthorized - invalid, missing, or expired JWT token',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/StandardErrorResponse' },
+              },
+            },
+          },
+        },
+      },
+    },
     '/api/v1/auth/access-info': {
       get: {
         tags: ['Authentication'],
-        summary: 'Get RS256-signed access permissions & limits JWT token',
-        description: 'Requires a valid session JWT in `Authorization: Bearer <token>`. Reads the user\'s `access_info` (limits & features) from Neon DB and returns an RS256 JWT signed with the backend\'s RSA private key so the frontend can verify it locally with the RSA public key.',
+        summary: 'Get RS256-signed access permissions, limits & activity JWT token',
+        description: 'Requires a valid session JWT in `Authorization: Bearer <token>` and a `time` query parameter (epoch seconds, not older than 10 minutes). Checks `users.is_active` and `users.validity` (6-hour default trial from signup in IST). If active and valid, includes `activity: true` with `limits` and `features` from `access_info`; otherwise returns `activity: false` with all features `false`.',
         security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: 'time',
+            in: 'query',
+            required: true,
+            schema: {
+              type: 'integer',
+              example: 1796563500,
+            },
+            description: 'Current client epoch timestamp in seconds (must not be older than 10 minutes)',
+          },
+        ],
         responses: {
           200: {
             description: 'RS256-signed access permissions token issued successfully',
@@ -760,7 +821,7 @@ Validates the submitted 6-digit OTP against active, unexpired records for the em
                         data: {
                           type: 'object',
                           properties: {
-                            token: { type: 'string', description: 'RS256 JWT containing sub, email, iat, exp, limits, features' },
+                            token: { type: 'string', description: 'RS256 JWT containing sub, email, iat, exp, activity, limits, features' },
                             algorithm: { type: 'string', example: 'RS256' },
                             expiresIn: { type: 'string', example: '7d' },
                             tokenType: { type: 'string', example: 'Bearer' },
@@ -770,6 +831,14 @@ Validates the submitted 6-digit OTP against active, unexpired records for the em
                     },
                   ],
                 },
+              },
+            },
+          },
+          400: {
+            description: 'Invalid or expired time query parameter (> 10 minutes old)',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/StandardErrorResponse' },
               },
             },
           },

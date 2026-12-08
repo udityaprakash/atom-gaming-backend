@@ -20,6 +20,35 @@ const getTransporter = () => {
   return transporter;
 };
 
+/**
+ * Dispatch an email via configured SMTP transporter, or simulate via console in dev/test
+ */
+const dispatchEmail = async ({ to, subject, html, text, simulationDetails = {} }) => {
+  const mailTransporter = getTransporter();
+
+  if (!mailTransporter) {
+    console.log('\n======================================================');
+    console.log(' [EMAIL SERVICE SIMULATION] (No SMTP configured)');
+    console.log(` To: ${to}`);
+    console.log(` Subject: ${subject}`);
+    Object.entries(simulationDetails).forEach(([key, value]) => {
+      console.log(` ${key}: ${value}`);
+    });
+    console.log('======================================================\n');
+    return { simulated: true, to, ...simulationDetails };
+  }
+
+  const info = await mailTransporter.sendMail({
+    from: config.smtp.fromEmail,
+    to,
+    subject,
+    html,
+    text,
+  });
+
+  return { simulated: false, messageId: info.messageId };
+};
+
 const EMAIL_TEMPLATES = {
   email_verification: {
     subject: 'Verify Your Email - Atom Backend',
@@ -43,10 +72,9 @@ const EMAIL_TEMPLATES = {
  * @param {'email_verification' | 'password_reset'} purpose
  */
 export const sendOtpEmail = async (toEmail, otp, expiryMinutes = 10, purpose = 'email_verification') => {
-  const mailTransporter = getTransporter();
   const template = EMAIL_TEMPLATES[purpose] || EMAIL_TEMPLATES.email_verification;
 
-  const htmlContent = `
+  const html = `
     <div style="font-family: Arial, sans-serif; max-width: 550px; margin: auto; padding: 25px; border: 1px solid #e2e8f0; border-radius: 8px;">
       <h2 style="color: #1e293b; text-align: center; margin-bottom: 20px;">${template.heading}</h2>
       <p style="color: #475569; font-size: 15px; line-height: 1.5;">
@@ -61,27 +89,49 @@ export const sendOtpEmail = async (toEmail, otp, expiryMinutes = 10, purpose = '
     </div>
   `;
 
-  if (!mailTransporter) {
-    console.log('\n======================================================');
-    console.log(' [EMAIL SERVICE SIMULATION] (No SMTP configured)');
-    console.log(` To: ${toEmail}`);
-    console.log(` Subject: ${template.subject}`);
-    console.log(` OTP Code: ${otp}`);
-    console.log(` Expires in: ${expiryMinutes} minutes`);
-    console.log('======================================================\n');
-    return { simulated: true, to: toEmail, otp };
-  }
-
-  const mailOptions = {
-    from: config.smtp.fromEmail,
+  return dispatchEmail({
     to: toEmail,
     subject: template.subject,
-    html: htmlContent,
+    html,
     text: `Your OTP is ${otp}. It will expire in ${expiryMinutes} minutes.`,
-  };
+    simulationDetails: {
+      'OTP Code': otp,
+      'Expires in': `${expiryMinutes} minutes`,
+    },
+  });
+};
 
-  const info = await mailTransporter.sendMail(mailOptions);
-  return { simulated: false, messageId: info.messageId };
+/**
+ * Send account deletion confirmation email
+ * @param {string} toEmail
+ * @param {string} ownerName
+ */
+export const sendAccountDeletionEmail = async (toEmail, ownerName = 'User') => {
+  const subject = 'Account Deletion Request Received - Atom Backend';
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 550px; margin: auto; padding: 25px; border: 1px solid #e2e8f0; border-radius: 8px;">
+      <h2 style="color: #dc2626; text-align: center; margin-bottom: 20px;">Account Deletion Requested</h2>
+      <p style="color: #475569; font-size: 15px; line-height: 1.5;">
+        Hello ${ownerName},
+      </p>
+      <p style="color: #475569; font-size: 15px; line-height: 1.5;">
+        We have received your request to delete your account. Your account has been deactivated immediately and will no longer be accessible.
+      </p>
+      <p style="color: #64748b; font-size: 13px; margin-top: 20px;">
+        If you did not initiate this request, please contact our support team immediately.
+      </p>
+    </div>
+  `;
+
+  return dispatchEmail({
+    to: toEmail,
+    subject,
+    html,
+    text: `Hello ${ownerName}, your account deletion request has been received and your account has been deactivated.`,
+    simulationDetails: {
+      Action: 'Account Deactivated (is_active = false)',
+    },
+  });
 };
 
 export const sendVerificationEmail = (toEmail, otp, expiryMinutes = 10) =>

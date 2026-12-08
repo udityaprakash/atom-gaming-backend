@@ -4,7 +4,7 @@ import { query, ensureSchema } from '../config/db.js';
 import { config } from '../config/env.js';
 import { ApiError } from '../utils/apiError.js';
 import { generateOtp, getOtpExpiryDate } from '../utils/otp.js';
-import { sendOtpEmail } from './mail.service.js';
+import { sendOtpEmail, sendAccountDeletionEmail } from './mail.service.js';
 import { upsertDeviceInfo, removeDeviceInfo } from './device.service.js';
 import { createDefaultAccessInfo } from './access.service.js';
 
@@ -13,6 +13,18 @@ const SALT_ROUNDS = 12;
 export const OTP_PURPOSE = {
   EMAIL_VERIFICATION: 'email_verification',
   PASSWORD_RESET: 'password_reset',
+};
+
+/**
+ * Convert a Date/timestamp to IST ISO-8601 string (+05:30)
+ */
+const toIstIsoString = (dateInput) => {
+  if (!dateInput) return null;
+  const d = new Date(dateInput);
+  if (Number.isNaN(d.getTime())) return null;
+  const istOffsetMs = 5.5 * 60 * 60 * 1000;
+  const istDate = new Date(d.getTime() + istOffsetMs);
+  return istDate.toISOString().replace('Z', '+05:30');
 };
 
 /**
@@ -32,6 +44,7 @@ const formatUser = (userRow) => {
     },
     verified: Boolean(userRow.verified),
     isActive: userRow.is_active,
+    validity: toIstIsoString(userRow.validity),
     createdAt: userRow.created_at,
     updatedAt: userRow.updated_at,
   };
@@ -156,7 +169,7 @@ export const signupMerchant = async (signupData) => {
       password_hash,
       verified
     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, FALSE)
-    RETURNING id, owner_name, shop_name, email, phone_number, verbal_address, latitude, longitude, verified, is_active, created_at, updated_at
+    RETURNING id, owner_name, shop_name, email, phone_number, verbal_address, latitude, longitude, verified, is_active, validity, created_at, updated_at
   `;
 
   const values = [
@@ -208,7 +221,7 @@ export const verifySignupOtp = async ({ email, otp }) => {
   const updatedRes = await query(
     `UPDATE users SET verified = TRUE, updated_at = NOW()
      WHERE id = $1
-     RETURNING id, owner_name, shop_name, email, phone_number, verbal_address, latitude, longitude, verified, is_active, created_at, updated_at`,
+     RETURNING id, owner_name, shop_name, email, phone_number, verbal_address, latitude, longitude, verified, is_active, validity, created_at, updated_at`,
     [user.id]
   );
 
@@ -358,4 +371,37 @@ export const getUserById = async (userId) => {
 export const logoutDevice = async (userId, deviceId) => {
   await ensureSchema();
   return removeDeviceInfo(userId, deviceId);
+};
+
+/**
+ * Request account deletion: mark is_active = false in users table and email confirmation
+ */
+export const requestAccountDeletion = async (userId) => {
+  await ensureSchema();
+
+  const userRes = await query(
+    'SELECT id, owner_name, email, is_active FROM users WHERE id = $1',
+    [userId]
+  );
+
+  if (userRes.rows.length === 0) {
+    throw ApiError.notFound('User not found');
+  }
+
+  const user = userRes.rows[0];
+  if (!user.is_active) {
+    throw ApiError.badRequest('Account is already deactivated.');
+  }
+
+  await query(
+    'UPDATE users SET is_active = FALSE, updated_at = NOW() WHERE id = $1',
+    [user.id]
+  );
+
+  await sendAccountDeletionEmail(user.email, user.owner_name);
+
+  return {
+    email: user.email,
+    isActive: false,
+  };
 };

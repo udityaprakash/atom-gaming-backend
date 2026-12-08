@@ -54,7 +54,8 @@ app.get('/', (req, res) => {
         forgotPassword: 'POST /api/v1/auth/forgot-password',
         resetPassword: 'POST /api/v1/auth/reset-password',
         profile: 'GET /api/v1/auth/me',
-        accessInfo: 'GET /api/v1/auth/access-info',
+        accessInfo: 'GET /api/v1/auth/access-info?time=<epoch_seconds>',
+        deleteAccount: 'DELETE /api/v1/auth/account',
       },
     },
     'Welcome to the Atom Backend REST API'

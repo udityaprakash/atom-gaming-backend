@@ -3,6 +3,9 @@ import { query, ensureSchema } from '../config/db.js';
 import { config } from '../config/env.js';
 import { ApiError } from '../utils/apiError.js';
 
+const MAX_PAST_SECONDS = 10 * 60; // 10 minutes
+const MAX_FUTURE_SECONDS = 5 * 60; // 5 minutes clock-skew tolerance
+
 export const DEFAULT_ACCESS_INFO = {
   limits: {
     maxRooms: 4,
@@ -24,6 +27,25 @@ export const DEFAULT_ACCESS_INFO = {
     localBackupRestore: false,
     securityPin: false,
   },
+};
+
+/**
+ * Validate that the client-provided epoch timestamp (in seconds) is not older than 10 minutes
+ */
+export const validateRequestTimestamp = (epochSeconds) => {
+  const nowSeconds = Math.floor(Date.now() / 1000);
+
+  if (epochSeconds < nowSeconds - MAX_PAST_SECONDS) {
+    throw ApiError.badRequest(
+      'Request timestamp has expired. time must not be older than 10 minutes.'
+    );
+  }
+
+  if (epochSeconds > nowSeconds + MAX_FUTURE_SECONDS) {
+    throw ApiError.badRequest(
+      'Invalid future timestamp. Please ensure your device clock is accurate.'
+    );
+  }
 };
 
 /**
@@ -66,16 +88,17 @@ export const getAccessInfoForUser = async (userId) => {
 };
 
 /**
- * Sign an RS256 JWT containing user limits and feature permissions using the private key.
+ * Sign an RS256 JWT containing activity, user limits, and feature permissions using the private key.
  * Frontend verifies this token using the corresponding RSA public key.
  */
-export const generateAccessToken = (user, accessInfo) => {
+export const generateAccessToken = (user, accessInfo, activity) => {
   if (!config.accessJwt.privateKey) {
     throw ApiError.internal('Access JWT private key is not configured.');
   }
 
   const payload = {
     email: user.email,
+    activity: Boolean(activity),
     limits: accessInfo.limits || DEFAULT_ACCESS_INFO.limits,
     features: accessInfo.features || DEFAULT_ACCESS_INFO.features,
   };
@@ -95,18 +118,31 @@ export const generateAccessToken = (user, accessInfo) => {
 };
 
 /**
- * Fetch user & access_info from Neon DB and return an RS256-signed access permissions token.
+ * Validate request epoch time, check user is_active and validity (IST/UTC instant),
+ * and return an RS256-signed access permissions token.
  */
-export const getSignedAccessPermissions = async (userId) => {
+export const getSignedAccessPermissions = async (userId, requestTime) => {
+  validateRequestTimestamp(requestTime);
   await ensureSchema();
 
-  const userRes = await query('SELECT id, email FROM users WHERE id = $1', [userId]);
+  const userRes = await query(
+    'SELECT id, email, is_active, validity FROM users WHERE id = $1',
+    [userId]
+  );
   if (userRes.rows.length === 0) {
     throw ApiError.notFound('User not found');
   }
 
   const user = userRes.rows[0];
-  const accessInfo = await getAccessInfoForUser(user.id);
+  const isAccountActive = Boolean(user.is_active);
+  const validityMs = user.validity ? new Date(user.validity).getTime() : 0;
+  const isWithinValidity = validityMs > Date.now();
+  const activity = isAccountActive && isWithinValidity;
 
-  return generateAccessToken(user, accessInfo);
+  if (!activity) {
+    return generateAccessToken(user, DEFAULT_ACCESS_INFO, false);
+  }
+
+  const accessInfo = await getAccessInfoForUser(user.id);
+  return generateAccessToken(user, accessInfo, true);
 };

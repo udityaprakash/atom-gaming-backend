@@ -125,16 +125,31 @@ export const logout = asyncHandler(async (req, res) => {
 });
 
 /**
- * @desc   Get RS256-signed JWT containing user access permissions and limits
- * @route  GET /api/v1/auth/access-info
+ * @desc   Get RS256-signed JWT containing user activity, access permissions, and limits
+ * @route  GET /api/v1/auth/access-info?time=<epoch_seconds>
  * @access Private
  */
 export const getAccessInfo = asyncHandler(async (req, res) => {
-  const result = await accessService.getSignedAccessPermissions(req.user.id);
+  const result = await accessService.getSignedAccessPermissions(req.user.id, req.query.time);
 
   return ApiResponse.success(
     res,
     result,
     'Access permissions token issued successfully.'
+  );
+});
+
+/**
+ * @desc   Request account deletion: deactivates user (is_active = false) and sends confirmation email
+ * @route  DELETE /api/v1/auth/account
+ * @access Private
+ */
+export const deleteAccount = asyncHandler(async (req, res) => {
+  const result = await authService.requestAccountDeletion(req.user.id);
+
+  return ApiResponse.success(
+    res,
+    result,
+    'Account deletion request processed. Your account has been deactivated and a confirmation email has been sent.'
   );
 });

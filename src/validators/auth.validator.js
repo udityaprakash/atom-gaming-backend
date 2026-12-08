@@ -87,3 +87,14 @@ export const resetPasswordSchema = z.object({
 export const logoutSchema = z.object({
   device_id: deviceIdField,
 });
+
+export const accessInfoQuerySchema = z.object({
+  time: z
+    .string({ required_error: 'time query parameter is required' })
+    .trim()
+    .regex(/^\d{1,12}$/, 'time must be a valid epoch timestamp in seconds')
+    .transform((val) => Number(val))
+    .refine((ts) => Number.isSafeInteger(ts) && ts > 0, {
+      message: 'time must be a valid positive epoch timestamp in seconds',
+    }),
+});
