@@ -794,7 +794,7 @@ Validates the submitted 6-digit OTP against active, unexpired records for the em
       get: {
         tags: ['Authentication'],
         summary: 'Get RS256-signed access permissions, limits & activity JWT token',
-        description: 'Requires a valid session JWT in `Authorization: Bearer <token>` and a `time` query parameter (epoch seconds, not older than 10 minutes). Checks `users.is_active` and `users.validity` (6-hour default trial from signup in IST). If active and valid, includes `activity: true` with `limits` and `features` from `access_info`; otherwise returns `activity: false` with all features `false`.',
+        description: 'Requires a valid session JWT in `Authorization: Bearer <token>` and a `time` query parameter (epoch seconds, not older than 10 minutes). Checks `users.is_active` and `users.validity`: if `is_active` is `false`, returns `activity: false` with default limits and all features `false`; if `is_active` is `true` and `validity` has expired, returns `activity: true` with default limits and all features `false`; if `is_active` is `true` and `validity` is in the future, returns `activity: true` with `limits` and `features` from `access_info`.',
         security: [{ BearerAuth: [] }],
         parameters: [
           {

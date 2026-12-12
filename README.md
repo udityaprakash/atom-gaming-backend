@@ -529,7 +529,10 @@ Retrieves the logged-in merchant's profile. Requires JWT Bearer token in the `Au
 ---
 
 ### 5b. Get Access Permissions & Limits Token (Protected, RS256)
-Validates the `time` query parameter (epoch seconds, not older than 10 minutes), checks `users.is_active` and `users.validity` (default `now + 6 hours` in IST), and returns an RS256 JWT signed with `ACCESS_JWT_PRIVATE_KEY` containing `activity`, `limits`, and `features`.
+Validates the `time` query parameter (epoch seconds, not older than 10 minutes), checks `users.is_active` and `users.validity` (default `now + 6 hours` in IST), and returns an RS256 JWT signed with `ACCESS_JWT_PRIVATE_KEY`:
+- `is_active = false`: `activity: false`, default `limits`, all `features: false`.
+- `is_active = true` and `validity` expired: `activity: true`, default `limits`, all `features: false`.
+- `is_active = true` and `validity` in future: `activity: true`, `limits` and `features` from `access_info`.
 
 - **Method**: `GET`
 - **URL**: `/api/v1/auth/access-info?time=1796563500`

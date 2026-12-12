@@ -137,10 +137,13 @@ export const getSignedAccessPermissions = async (userId, requestTime) => {
   const isAccountActive = Boolean(user.is_active);
   const validityMs = user.validity ? new Date(user.validity).getTime() : 0;
   const isWithinValidity = validityMs > Date.now();
-  const activity = isAccountActive && isWithinValidity;
 
-  if (!activity) {
+  if (!isAccountActive) {
     return generateAccessToken(user, DEFAULT_ACCESS_INFO, false);
+  }
+
+  if (!isWithinValidity) {
+    return generateAccessToken(user, DEFAULT_ACCESS_INFO, true);
   }
 
   const accessInfo = await getAccessInfoForUser(user.id);
